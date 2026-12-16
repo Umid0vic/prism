@@ -188,7 +188,7 @@
   background: var(--milk);
 }
 .site-bar nav a[aria-current] {
-  font-weight: 620;
+  text-shadow: 0 0 0.4px currentColor;
 }
 .site-bar nav .pg {
   position: absolute;
@@ -517,7 +517,7 @@
   box-shadow: inset 0 0 0 0.6px #ffffff59;
 }
 :is(.category-picker, .platform, .preview-tabs) .pg-btn[aria-pressed='true'] {
-  font-weight: 650;
+  text-shadow: 0 0 0.4px currentColor;
 }
 :is(.category-picker, .platform, .preview-tabs) .pg-btn:enabled:hover {
   background: #ffffff18;

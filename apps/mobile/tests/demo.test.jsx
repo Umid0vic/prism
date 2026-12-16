@@ -1,13 +1,20 @@
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import App from '../src/App'
-import { Card, Progress, Sheet } from '@prism-glass/native'
+import { Card, Progress, Sheet, SegmentedControl } from '@prism-glass/native'
 import { Text, Platform, StyleSheet } from 'react-native'
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
 
 // Jest has no native view manager or GPU. The actual SkSL program runs in
 // tests/optics.test.mjs. Here we exercise the no-texture fallback and the UI.
+jest.mock('react-native-worklets', () => require('react-native-worklets/src/mock'))
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'))
 jest.mock('@shopify/react-native-skia', () => ({
+  Canvas: 'Canvas',
+  Path: 'Path',
+  Group: 'Group',
+  LinearGradient: 'LinearGradient',
+  vec: (x, y) => ({ x, y }),
   Skia: { Data: { fromURI: async () => null }, Image: { MakeImageFromEncoded: () => null } },
 }))
 jest.mock(
@@ -164,4 +171,36 @@ test('Android slider rejects vertical scroll gestures and accepts horizontal dra
   expect(screen.getByText('50%')).toBeTruthy()
   fireEvent(slider, 'responderRelease', point(280, 10))
   expect(screen.getByText('100%')).toBeTruthy()
+})
+
+test('toolbars fold into a single action and restore accessible buttons', () => {
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Actions'))
+  fireEvent.press(screen.getByLabelText('Hide tools'))
+  expect(screen.queryByLabelText('More actions')).toBeNull()
+  fireEvent.press(screen.getByLabelText('Show tools'))
+  expect(screen.getByLabelText('More actions')).toBeEnabled()
+})
+
+test('drag selection respects scrolling, cancellation and disabled items', () => {
+  const choose = jest.fn()
+  const items = ['A', 'B', 'C'].map((value) => ({ value, label: value, disabled: value === 'B' }))
+  render(<SegmentedControl label="Range" items={items} value="A" onChange={choose} />)
+  const row = screen.getByLabelText('Range').children[0]
+  row.instance.measure.mockImplementation((fn) => fn(0, 0, 306, 50, 10, 20))
+  fireEvent(row, 'layout', { nativeEvent: { layout: { width: 306, height: 50 } } })
+  const point = (x, y = 46) => ({ nativeEvent: { pageX: x, pageY: y } })
+  fireEvent(row, 'touchStart', point(50))
+  expect(fireEvent(row, 'moveShouldSetResponderCapture', point(53, 65))).toBe(false)
+  expect(fireEvent(row, 'moveShouldSetResponderCapture', point(85))).toBe(true)
+  fireEvent(row, 'responderGrant', point(85))
+  fireEvent(row, 'responderMove', point(245))
+  expect(choose).not.toHaveBeenCalled()
+  fireEvent(row, 'responderTerminate')
+  for (const x of [155, 330, 265]) {
+    fireEvent(row, 'touchStart', point(50))
+    fireEvent(row, 'responderGrant', point(75))
+    fireEvent(row, 'responderRelease', point(x))
+  }
+  expect(choose.mock.calls).toEqual([['C']])
 })

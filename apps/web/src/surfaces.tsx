@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { type ReactNode } from 'react'
 import {
   Check,
   CodeXml,
@@ -11,8 +11,7 @@ import {
   Sun,
   X,
 } from 'lucide-react'
-import { Button, Glass, IconButton, SegmentedControl, useInvalidateGlass } from '@prism-glass/react'
-import { spring } from '@prism-glass/core'
+import { Button, Glass, IconButton, SegmentedControl, useNavigationLens } from '@prism-glass/react'
 import { backgrounds, catalog } from './catalog'
 import { href } from './router'
 import type { Platform } from './example'
@@ -165,51 +164,10 @@ export function PreviewTabs({
   )
 }
 
-export function NavigationRail({ path, children }: { path: string; children: ReactNode }) {
-  const nav = useRef<HTMLElement>(null)
-  const indicator = useRef<HTMLDivElement>(null)
-  const invalidate = useInvalidateGlass()
-  const motion = useRef<{ x: ReturnType<typeof spring>; width: ReturnType<typeof spring> } | null>(null)
-  useLayoutEffect(() => {
-    const rail = nav.current!
-    const lens = indicator.current!
-    const link = rail.querySelector<HTMLElement>('a[aria-current="page"]')
-    lens.hidden = !link
-    if (!link) return
-    let frame = 0
-    function update() {
-      cancelAnimationFrame(frame)
-      const x = link!.offsetLeft,
-        width = link!.offsetWidth
-      if (!width) return
-      if (!motion.current || matchMedia('(prefers-reduced-motion: reduce)').matches)
-        motion.current = { x: { position: x, velocity: 0 }, width: { position: width, velocity: 0 } }
-      const state = motion.current
-      let last = performance.now()
-      function tick(now: number) {
-        const dt = (now - last) / 1000
-        last = now
-        state.x = spring(state.x, x, dt, 415, 30)
-        state.width = spring(state.width, width, dt, 352, 25)
-        lens.style.translate = state.x.position + 'px 0'
-        lens.style.width = state.width.position + 'px'
-        invalidate?.()
-        if (state.x.position !== x || state.width.position !== width)
-          frame = requestAnimationFrame(tick)
-      }
-      tick(last)
-    }
-    update()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
-    observer?.observe(rail)
-    observer?.observe(link)
-    return () => {
-      observer?.disconnect()
-      cancelAnimationFrame(frame)
-    }
-  }, [path, invalidate])
+export function NavigationRail({ children }: { children: ReactNode }) {
+  const indicator = useNavigationLens()
   return (
-    <nav ref={nav} data-prism="NavigationRail" aria-label="Main">
+    <nav data-prism="NavigationRail" aria-label="Main">
       <Glass aria-hidden radius={60} className="rail-base" />
       <Glass aria-hidden radius={60} ref={indicator} className="rail-lens" />
       {children}

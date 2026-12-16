@@ -83,7 +83,7 @@ export const catalog = [
     'Segmented control',
     'Navigation',
     'surf',
-    'Switch between mutually exclusive views with a traveling selection lens.',
+    'Tap a segment or slide across the glass. Release to select a view.',
     'Choose short labels of similar length. Each option remains focusable and exposes its selected state.',
     choices,
   ),
@@ -131,7 +131,7 @@ export const catalog = [
     'Dock',
     'Navigation',
     'bloom',
-    'A floating strip of shortcuts with spring feedback and neighboring icon magnification on web.',
+    'Slide between shortcuts. A liquid dot follows your selection.',
     'Provide a label even for icon-only items. Keep frequently used destinations close together.',
     choices,
   ),
@@ -165,7 +165,7 @@ export const catalog = [
     'Tab bar',
     'Navigation',
     'alps',
-    'A floating navigation bar with icons above short labels.',
+    'A floating bar with a liquid selection that stretches between tabs.',
     'Connect onChange to the parent router and pass its current destination back as value.',
     choices,
   ),
@@ -238,11 +238,12 @@ export const catalog = [
     'Toolbar',
     'Actions',
     'petal',
-    'Group related actions in a single glass capsule.',
+    'Press an action to flex the glass. Close the toolbar to fold it into one button.',
     'Use a toolbar for actions on this screen. Use a tab bar for destinations.',
     [
       ['label', 'string', 'Accessible name of the group.'],
       ['children', 'ReactNode', 'Buttons or icon buttons.'],
+      ['expanded', 'boolean', 'Set false to keep only the last action visible.'],
     ],
   ),
   entry(
@@ -340,4 +341,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.3.0'
+export const version = '1.4.0'

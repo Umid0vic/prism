@@ -43,7 +43,7 @@ function GlassSwitch({ label, value, onChange, disabled, accentColor }: SwitchPr
   const start = useRef(0)
   const lastDrag = useRef<number | undefined>(undefined)
   const shift = useSpring(drag ?? Number(value), drag != null)
-  const scale = useSpring(pressed ? 1.18 : 1, false, 1)
+  const scale = useSpring(pressed ? 1.22 : 1, false, 1)
   const reset = () => {
     press(false)
     setDrag(undefined)
@@ -90,6 +90,7 @@ function GlassSwitch({ label, value, onChange, disabled, accentColor }: SwitchPr
               transform: [
                 { translateX: Animated.multiply(shift, I18nManager.isRTL ? -22 : 22) },
                 { scaleX: scale },
+                { scaleY: scale },
               ],
             },
           ]}
@@ -211,7 +212,7 @@ const styles = StyleSheet.create({
     boxShadow: '0 2px 6px rgba(0,0,0,0.24), inset 0 -1px 2px rgba(10,24,44,0.08)',
   },
   clear: {
-    backgroundColor: '#ffffffad',
+    backgroundColor: '#ffffff66',
     boxShadow: '0 3px 9px rgba(0,0,0,0.28), inset 0 2px 5px white',
   },
   slider: { width: '100%', height: 44, justifyContent: 'center' },

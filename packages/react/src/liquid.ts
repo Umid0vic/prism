@@ -1,0 +1,245 @@
+import { useLayoutEffect, useRef } from 'react'
+import { leadingEdge, trailingEdge, liquidShape, spring, type SpringState } from '@prism-glass/core'
+
+type Kind = 'segment' | 'tab' | 'dock' | 'toolbar' | 'navigation'
+const dragSpring = { stiffness: 950, damping: 52, mass: 1 }
+const still = (position: number) => ({ position, velocity: 0 })
+function advance(state: SpringState, target: number, dt: number, config = leadingEdge) {
+  const next = spring(state, target, dt, config.stiffness, config.damping)
+  return Math.abs(next.position - target) < 0.035 && Math.abs(next.velocity) < 0.5
+    ? still(target)
+    : next
+}
+
+// Keep one simulation alive across renders. Layout and interaction only change
+// its targets, including when a second tap arrives before the first settles.
+export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
+  const ref = useRef<HTMLDivElement>(null)
+  const refresh = useRef<() => void>(undefined)
+  useLayoutEffect(() => {
+    const node = ref.current
+    const row = node?.parentElement
+    if (!node || !row) return
+    const toolbar = kind === 'toolbar'
+    const navigation = kind === 'navigation'
+    const dock = kind === 'dock'
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const rim = node.querySelector('path')
+    let head = still(0),
+      tail = still(0),
+      width = still(0)
+    let visibility = still(toolbar ? 0 : 1)
+    let x = 0,
+      w = 0,
+      h = 0,
+      last = 0,
+      frame = 0,
+      hide = 0
+    let preview: HTMLElement | null = null
+    let pointer: { id: number; start: number; dragging: boolean; x?: number } | undefined
+    let items: HTMLElement[] = []
+    let cells: { node: HTMLElement; center: number; width: number }[] = []
+    const paint = (now: number) => {
+      frame = 0
+      const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
+      last = now
+      const alpha = toolbar && !preview ? 0 : 1
+      if (media.matches) {
+        head = tail = still(x)
+        width = still(w)
+        visibility = still(alpha)
+      } else {
+        head = advance(head, x, dt, pointer?.dragging ? dragSpring : leadingEdge)
+        tail = advance(tail, x, dt, pointer?.dragging ? leadingEdge : trailingEdge)
+        width = advance(width, w, dt)
+        visibility = advance(visibility, alpha, dt)
+      }
+      const shape = liquidShape(head.position, tail.position, width.position, h)
+      node.style.transform = 'translate3d(' + shape.left + 'px,0,0)'
+      node.style.width = shape.length + 'px'
+      node.style.clipPath = shape.tension > 0.003 ? 'path("' + shape.path + '")' : ''
+      if (rim) rim.setAttribute('d', shape.path)
+      if (toolbar) node.style.opacity = String(visibility.position)
+      for (const cell of cells) {
+        const d = (cell.center - head.position) / cell.width
+        const influence = Math.max(0, 1 - Math.abs(d)) * shape.tension
+        cell.node.style.translate = influence
+          ? `${-d * influence * 11}px ${-influence * (dock ? 7 : 2)}px`
+          : ''
+      }
+      if (!toolbar && !dock) repaint?.(node)
+      if (
+        head.velocity ||
+        tail.velocity ||
+        width.velocity ||
+        visibility.velocity ||
+        head.position !== x ||
+        tail.position !== x ||
+        width.position !== w ||
+        visibility.position !== alpha
+      )
+        frame = requestAnimationFrame(paint)
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => update())
+    const update = () => {
+      const current = Array.from(
+        row.querySelectorAll<HTMLElement>(
+          navigation
+            ? ':scope > a'
+            : toolbar
+              ? ':scope > button, :scope > .pg-fold button'
+              : ':scope > button',
+        ),
+      )
+      if (items.length !== current.length || current.some((el, i) => el !== items[i])) {
+        observer?.disconnect()
+        observer?.observe(row!)
+        items = current
+        items.forEach((item) => observer?.observe(item))
+      }
+      if (preview && (!items.includes(preview) || preview.matches(':disabled'))) preview = null
+      const active =
+        preview ??
+        (toolbar
+          ? null
+          : items.find((el) => el.matches(navigation ? '[aria-current=page]' : '[aria-pressed=true]')))
+      if (!active && (!toolbar || !w)) {
+        node.hidden = true
+        cancelAnimationFrame(frame)
+        frame = w = 0
+        return
+      }
+      node.hidden = false
+      h = node.offsetHeight
+      if (!h) return
+      const initial = !w || (toolbar && !visibility.position)
+      cells = items.map((el) => ({
+        node: el,
+        center: el.offsetLeft + el.offsetWidth / 2,
+        width: Math.max(1, el.offsetWidth),
+      }))
+      const cell = cells.find((c) => c.node === active)
+      if (cell) {
+        w = dock ? h : cell.width
+        x = pointer?.x ?? cell.center
+      }
+      if (initial) {
+        head = tail = still(x)
+        width = still(w)
+      }
+      if (!frame || media.matches) {
+        cancelAnimationFrame(frame)
+        last = performance.now()
+        paint(last)
+      }
+    }
+    const button = (e: Event) =>
+      items.find((el) => el.contains(e.target as Node) && !el.matches(':disabled')) ?? null
+    const show = (el: HTMLElement | null) => {
+      window.clearTimeout(hide)
+      if (preview === el) return
+      preview = el
+      update()
+    }
+    const leave = () => {
+      if (!toolbar) return
+      window.clearTimeout(hide)
+      hide = window.setTimeout(() => show(null), 190)
+    }
+    const hover = (e: PointerEvent) => {
+      if (toolbar && e.pointerType === 'mouse') {
+        const el = button(e)
+        if (el) show(el)
+      }
+    }
+    const down = (e: PointerEvent) => {
+      const el = button(e)
+      if (!el || !e.isPrimary || e.button !== 0 || navigation) return
+      if (toolbar) {
+        row.style.setProperty(
+          '--pg-pull',
+          ((e.clientX - row.getBoundingClientRect().left) / row.offsetWidth - 0.5) * 12 + 'px',
+        )
+        return show(el)
+      }
+      pointer = { id: e.pointerId, start: e.clientX, dragging: false }
+    }
+    const move = (e: PointerEvent) => {
+      if (pointer?.id !== e.pointerId) return
+      if (!pointer.dragging && Math.abs(e.clientX - pointer.start) < 6) return
+      if (!pointer.dragging) row.setPointerCapture(e.pointerId)
+      pointer.dragging = true
+      const box = row.getBoundingClientRect()
+      const local = ((e.clientX - box.left) * row.offsetWidth) / box.width
+      const target = cells.find((c) => Math.abs(c.center - local) <= c.width / 2)
+      if (!target || target.node.matches(':disabled')) return
+      pointer.x = Math.min(
+        row.offsetWidth - target.width / 2 - 3,
+        Math.max(target.width / 2 + 3, local),
+      )
+      if (preview !== target.node) show(target.node)
+      else {
+        x = pointer.x
+        if (!frame) {
+          last = performance.now()
+          frame = requestAnimationFrame(paint)
+        }
+      }
+    }
+    const cancel = () => {
+      pointer = undefined
+      row.style.removeProperty('--pg-pull')
+      show(null)
+    }
+    const release = (e: PointerEvent) => {
+      if (toolbar) {
+        row.style.removeProperty('--pg-pull')
+        if (e.pointerType !== 'mouse' || e.type !== 'pointerup') leave()
+        return
+      }
+      if (pointer?.id !== e.pointerId) return
+      const drag = pointer.dragging
+      pointer = undefined
+      if (!drag) return
+      const box = row.getBoundingClientRect()
+      const local = ((e.clientX - box.left) * row.offsetWidth) / box.width
+      const target = cells.find((c) => Math.abs(c.center - local) <= c.width / 2)
+      if (
+        e.type === 'pointerup' &&
+        e.clientY >= box.top &&
+        e.clientY <= box.bottom &&
+        target &&
+        !target.node.matches(':disabled')
+      ) {
+        target.node.focus({ preventScroll: true })
+        target.node.click()
+      }
+      show(null)
+    }
+    refresh.current = update
+    media.addEventListener('change', update)
+    row.addEventListener('pointerover', hover)
+    row.addEventListener('pointerleave', leave)
+    row.addEventListener('pointerdown', down)
+    row.addEventListener('pointermove', move)
+    window.addEventListener('blur', cancel)
+    window.addEventListener('pointerup', release)
+    window.addEventListener('pointercancel', release)
+    return () => {
+      refresh.current = undefined
+      media.removeEventListener('change', update)
+      row.removeEventListener('pointerover', hover)
+      row.removeEventListener('pointerleave', leave)
+      row.removeEventListener('pointerdown', down)
+      row.removeEventListener('pointermove', move)
+      window.removeEventListener('blur', cancel)
+      window.removeEventListener('pointerup', release)
+      window.removeEventListener('pointercancel', release)
+      window.clearTimeout(hide)
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [kind, repaint])
+  useLayoutEffect(() => refresh.current?.())
+  return ref
+}

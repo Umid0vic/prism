@@ -160,6 +160,15 @@ function pipeline(image: HTMLImageElement) {
 export class SceneRenderer {
   private lenses = new Set<Lens>()
   private frame = 0
+  private readonly dirty = new Set<Element>()
+  private full = false
+  // Translation does not trigger ResizeObserver. Repaint only the moving
+  // lens unless lighting, scrolling or scene geometry changed as well.
+  repaint = (node: HTMLElement) => {
+    if (!this.pipe || !node.querySelector(':scope > canvas')) return
+    this.dirty.add(node)
+    if (!this.frame) this.frame = requestAnimationFrame(this.animate)
+  }
   private pipe: ReturnType<typeof pipeline> = null
   private x = { position: 0, velocity: 0 }
   private y = { position: 0, velocity: 0 }
@@ -178,21 +187,30 @@ export class SceneRenderer {
     this.press = spring(this.press, target, dt, 520, 32)
     for (const lens of this.lenses) {
       const surface = lens.canvas.parentElement
+      if (!this.full && (!surface || !this.dirty.has(surface))) continue
       const owner = surface?.classList.contains('pg-button-surface') ? surface.parentElement : surface
       const active = owner?.contains(this.held) || (!this.held && lens.canvas.dataset.pressed)
       if (active && this.press.position > 0) lens.canvas.dataset.pressed = 'true'
       else if (lens.canvas.dataset.pressed) delete lens.canvas.dataset.pressed
       this.pipe?.paint(lens, [this.x.position, this.y.position], active ? this.press.position : 0)
     }
+    this.full = false
+    this.dirty.clear()
     if (this.press.position !== target) this.invalidate()
     if (this.x.position !== this.tx || this.y.position !== this.ty) this.invalidate()
   }
   invalidate = () => {
+    this.full = true
     if (this.pipe && !this.frame) this.frame = requestAnimationFrame(this.animate)
   }
   add(lens: Lens) {
     this.lenses.add(lens)
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(this.invalidate)
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(() => {
+            if (lens.canvas.parentElement) this.repaint(lens.canvas.parentElement)
+          })
     observer?.observe(lens.canvas)
     this.invalidate()
     return () => {
@@ -308,6 +326,7 @@ export class SceneRenderer {
       window.removeEventListener('scroll', this.invalidate, true)
       cancelAnimationFrame(this.frame)
       this.frame = 0
+      this.dirty.clear()
       hide()
       release()
     }

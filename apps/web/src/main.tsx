@@ -171,7 +171,7 @@ function Header({ path, dark, toggle }: { path: string; dark: boolean; toggle: (
           v{version.slice(0, 3)}
         </a>
       </div>
-      <NavigationRail path={path}>{links}</NavigationRail>
+      <NavigationRail>{links}</NavigationRail>
       <div className="utilities">
         <SearchTrigger open={() => show(true)} />
         <ThemeButton dark={dark} toggle={toggle} />

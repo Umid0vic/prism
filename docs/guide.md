@@ -142,6 +142,26 @@ export function Example() {
 | Overlays   | `Dialog`, `Sheet`. Pass `open`, `label`, `onClose` and content. Web uses a modal HTML dialog. Native uses a transparent Modal with platform back dismissal.                                                        |
 | Feedback   | `Badge`, `Progress` with a label and 0–1 value, `Toast` with optional `onDismiss` and duration in ms. Set duration to 0 for manual dismissal.                                                                      |
 
+### Selection and motion
+
+Tap an item in a [segmented control](https://prism.osmans.app/docs/segmented-control), tab bar, or dock.
+You can also slide across items and release to select one.
+A drag previews the selection. Only a release over an enabled item calls `onChange`.
+
+Keep the group mounted when the value changes. Give each item a stable value.
+Prism uses the current position and velocity when you change direction.
+Prism disables the springs when you enable reduced motion.
+
+To fold a [toolbar](https://prism.osmans.app/docs/toolbar), pass `expanded={false}`.
+The last action stays visible. Use that action to open the toolbar again.
+Omit `expanded` to keep all actions visible.
+In the mobile demo, select **Actions** and use the close button beside **Places**.
+
+For custom web navigation, call `useNavigationLens()` from `@prism-glass/react`.
+Pass the returned ref to a `Glass` element beside the links in a positioned container.
+Set `aria-current="page"` on the active link.
+Position the lens absolutely with a left offset of zero, fixed vertical insets, and `pointer-events: none`.
+
 ### Bars, actions, and materials
 
 Use `NavigationBar` at the top of a screen.

@@ -1,6 +1,17 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Bell, Bookmark, Ellipsis, Heart, Layers, List, Star, Trash2 } from 'lucide-react-native'
+import {
+  X,
+  SlidersHorizontal,
+  Bell,
+  Bookmark,
+  Ellipsis,
+  Heart,
+  Layers,
+  List,
+  Star,
+  Trash2,
+} from 'lucide-react-native'
 import {
   ActionSheet,
   Badge,
@@ -85,6 +96,7 @@ type Panel = 'actions' | 'dialog' | 'details' | null
 export function Actions({ notify }: Notify) {
   const [saved, save] = useState(['Kyoto'])
   const [query, search] = useState('')
+  const [expanded, expand] = useState(true)
   const [filter, select] = useState('All')
   const [place, choose] = useState(places[0]!)
   const [panel, show] = useState<Panel>(null)
@@ -101,12 +113,19 @@ export function Actions({ notify }: Notify) {
     <>
       <View style={s.row}>
         <Text style={s.heading}>Places</Text>
-        <Toolbar label="Place actions">
+        <Toolbar label="Place actions" expanded={expanded}>
           <IconButton accessibilityLabel="Saved summary" onPress={() => show('details')}>
             <Layers color="white" size={21} />
           </IconButton>
           <IconButton accessibilityLabel="More actions" onPress={() => show('actions')}>
             <Ellipsis color="white" />
+          </IconButton>
+          <IconButton
+            accessibilityLabel={expanded ? 'Hide tools' : 'Show tools'}
+            accessibilityState={{ expanded }}
+            onPress={() => expand(!expanded)}
+          >
+            {expanded ? <X size={20} color="white" /> : <SlidersHorizontal color="white" size={20} />}
           </IconButton>
         </Toolbar>
       </View>

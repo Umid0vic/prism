@@ -123,7 +123,7 @@
 }
 .study-modes > .pg-btn[aria-pressed='true'] {
   color: white;
-  font-weight: 640;
+  text-shadow: 0 0 0.4px currentColor;
 }
 .study-lens {
   width: min(64%, 75vh, 660px);

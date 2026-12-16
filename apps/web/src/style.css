@@ -272,7 +272,7 @@ h3 {
 .widget.Weather .pg-btn {
   padding: 10px 7px;
 }
-.widget:not(.Music) button[aria-pressed='true'] {
+.widget:not(.Music) button[aria-pressed='true']:not(.pg-row > button) {
   background: #fff4;
 }
 .widget .pg-tab {

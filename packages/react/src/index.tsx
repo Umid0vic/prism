@@ -1,5 +1,6 @@
 'use client'
 import {
+  Children,
   Fragment,
   useLayoutEffect,
   createContext,
@@ -27,6 +28,7 @@ import {
   type Action,
   type ButtonVariant,
 } from '@prism-glass/core'
+import { useLiquid } from './liquid.js'
 import { SceneRenderer } from './renderer.js'
 export {
   defaults,
@@ -284,7 +286,8 @@ export function Card(props: SurfaceProps) {
   return <Glass {...props} className={'pg-card ' + (props.className ?? '')} />
 }
 function usePress() {
-  const invalidate = useInvalidateGlass()
+  const { scene, inside } = useContext(Context)
+  const invalidate = inside ? undefined : scene?.invalidate
   const [state] = useState(() => ({ frame: 0, position: 1, velocity: 0 }))
   useEffect(() => () => cancelAnimationFrame(state.frame), [state])
   return (node: HTMLElement, target: number) => {
@@ -324,6 +327,7 @@ export function Button({
     material,
   )
   const press = usePress()
+  const pressedScale = variant === 'glass' && !inside ? 1.07 : 0.95
   return (
     <button
       type="button"
@@ -332,7 +336,7 @@ export function Button({
       style={inside ? style : { borderRadius: radius, ...style }}
       {...props}
       onKeyDown={(e) => {
-        if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) press(e.currentTarget, 0.94)
+        if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) press(e.currentTarget, pressedScale)
         props.onKeyDown?.(e)
       }}
       onKeyUp={(e) => {
@@ -344,7 +348,7 @@ export function Button({
         props.onBlur?.(e)
       }}
       onPointerDown={(e) => {
-        press(e.currentTarget, 0.93)
+        press(e.currentTarget, pressedScale)
         props.onPointerDown?.(e)
       }}
       onPointerUp={(e) => {
@@ -401,13 +405,13 @@ export function Switch({
     const draw = (time: number) => {
       position.current = snap
         ? { position: target, velocity: 0 }
-        : spring(position.current, target, (time - last) / 1000, 460, 24)
+        : spring(position.current, target, (time - last) / 1000, 245, 23)
       last = time
       const { position: x, velocity } = position.current
       el.style.transform = 'translateX(calc(' + x + ' * var(--pg-travel, 22px)))'
       el.style.scale = String(1 + Math.min(0.2, Math.abs(velocity) * 0.018)) + ' 1'
       el.style.setProperty('--pg-clear', String(Math.min(0.96, 0.38 + Math.abs(velocity) * 0.08)))
-      scene?.invalidate()
+      scene?.repaint(el)
       if (x !== target) frame = requestAnimationFrame(draw)
     }
     draw(last)
@@ -476,57 +480,34 @@ export interface Selection<T extends string> {
   className?: string
   disabled?: boolean
 }
-// Integrate translation and width separately so the selection can stretch
-// during fast changes without restarting from a stale resting position.
-function useSelection(value: string) {
-  const invalidate = useInvalidateGlass()
-  const ref = useRef<HTMLSpanElement>(null)
-  const physics = useRef<{ x: ReturnType<typeof spring>; width: ReturnType<typeof spring> } | null>(
-    null,
+/** Attach to an absolutely positioned lens beside links with aria-current="page". */
+export function useNavigationLens() {
+  return useLiquid('navigation', useContext(Context).scene?.repaint)
+}
+
+function Highlight({ kind }: { kind: 'segment' | 'tab' | 'dock' | 'toolbar' }) {
+  const { scene } = useContext(Context)
+  const marker = useLiquid(kind, scene?.repaint)
+  const lens = kind === 'segment' || kind === 'tab'
+  const { layer, vars } = useLens(999, lens && scene ? 'liquid' : 'blur', {
+    blur: 1.6,
+    magnification: 0.3,
+    depth: 0.86,
+    refraction: 0.84,
+  })
+  return (
+    <div
+      ref={marker}
+      className={lens ? 'pg-marker' : kind === 'dock' ? 'pg-dot' : 'pg-highlight'}
+      style={vars}
+      aria-hidden
+    >
+      {layer}
+      <svg className="pg-rim" width="100%" height="100%">
+        <path />
+      </svg>
+    </div>
   )
-  useLayoutEffect(() => {
-    const marker = ref.current
-    const parent = marker?.parentElement
-    const active = parent?.querySelector<HTMLElement>('button[aria-pressed=true]')
-    if (!marker || !parent) return
-    if (!active) {
-      marker.hidden = true
-      return
-    }
-    marker.hidden = false
-    let frame = 0
-    const update = () => {
-      cancelAnimationFrame(frame)
-      const x = active.offsetLeft,
-        width = active.offsetWidth
-      const snap = !physics.current || matchMedia('(prefers-reduced-motion: reduce)').matches
-      if (snap)
-        physics.current = { x: { position: x, velocity: 0 }, width: { position: width, velocity: 0 } }
-      const state = physics.current!
-      let last = performance.now()
-      const draw = (now: number) => {
-        const dt = (now - last) / 1000
-        last = now
-        state.x = spring(state.x, x, dt, 430, 31)
-        state.width = spring(state.width, width, dt, 320, 24)
-        marker.style.width = state.width.position + 'px'
-        marker.style.transform = 'translateX(' + state.x.position + 'px)'
-        invalidate?.()
-        if (state.x.position !== x || state.width.position !== width)
-          frame = requestAnimationFrame(draw)
-      }
-      draw(last)
-    }
-    update()
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
-    observer?.observe(parent)
-    observer?.observe(active)
-    return () => {
-      observer?.disconnect()
-      cancelAnimationFrame(frame)
-    }
-  }, [value, invalidate])
-  return ref
 }
 function Choices<T extends string>({
   items,
@@ -537,13 +518,7 @@ function Choices<T extends string>({
   variant,
   disabled,
 }: Selection<T> & { variant: 'segment' | 'dock' | 'tab' }) {
-  const marker = useSelection(value)
-  const { layer, vars } = useLens(999, variant === 'dock' ? 'blur' : 'liquid', {
-    blur: 1.6,
-    magnification: 0.3,
-    depth: 0.86,
-    refraction: 0.84,
-  })
+  const outer = useContext(Context)
   return (
     <Glass
       role="group"
@@ -551,11 +526,9 @@ function Choices<T extends string>({
       radius={variant === 'dock' ? 30 : 50}
       className={`pg-row pg-${variant} ${className}`}
     >
-      {variant !== 'dock' && (
-        <span ref={marker} className="pg-marker" style={vars} aria-hidden>
-          {layer}
-        </span>
-      )}
+      <Context.Provider value={outer}>
+        <Highlight kind={variant} />
+      </Context.Provider>
       {items.map((i) => (
         <Button
           key={i.value}
@@ -692,14 +665,28 @@ export function Toolbar({
   label,
   children,
   className = '',
+  expanded,
 }: {
   label: string
   children: ReactNode
   className?: string
+  /** Keep the last action visible when the toolbar folds. */
+  expanded?: boolean
 }) {
+  const actions = Children.toArray(children)
   return (
     <Glass radius={32} role="group" aria-label={label} className={'pg-toolbar ' + className}>
-      {children}
+      <Highlight kind="toolbar" />
+      {expanded === undefined ? (
+        children
+      ) : (
+        <>
+          <div className="pg-fold" inert={!expanded} aria-hidden={!expanded}>
+            <div>{actions.slice(0, -1)}</div>
+          </div>
+          {actions.at(-1)}
+        </>
+      )}
     </Glass>
   )
 }

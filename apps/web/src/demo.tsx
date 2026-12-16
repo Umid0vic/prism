@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
 import {
+  X,
+  SlidersHorizontal,
   Layers,
   Minus,
   ChevronLeft,
@@ -87,7 +89,7 @@ function Control({ id }: { id: Id }) {
       )
     case 'toolbar':
       return (
-        <Toolbar label="Photo tools">
+        <Toolbar label="Photo tools" expanded={!active}>
           <IconButton aria-label="Zoom out" disabled={amount <= 25} onClick={() => adjust(amount - 10)}>
             <Minus size={20} />
           </IconButton>
@@ -96,6 +98,13 @@ function Control({ id }: { id: Id }) {
           </Button>
           <IconButton aria-label="Zoom in" disabled={amount >= 125} onClick={() => adjust(amount + 10)}>
             <Plus size={20} />
+          </IconButton>
+          <IconButton
+            aria-label={active ? 'Show photo tools' : 'Hide photo tools'}
+            aria-expanded={!active}
+            onClick={() => toggle(!active)}
+          >
+            {active ? <SlidersHorizontal size={19} /> : <X size={19} />}
           </IconButton>
         </Toolbar>
       )

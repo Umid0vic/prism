@@ -38,13 +38,16 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
     case 'toolbar':
       deps.add('IconButton')
       deps.add('Button')
-      state = 'const [zoom, setZoom] = useState(100)'
-      body = `<Toolbar label="Zoom">
+      state = 'const [zoom, setZoom] = useState(100)\n  const [expanded, setExpanded] = useState(true)'
+      body = `<Toolbar label="Zoom" expanded={expanded}>
         <IconButton ${label}="Zoom out" disabled={zoom <= 25}
           ${press}={() => setZoom(zoom - 25)}>−</IconButton>
         <Button variant="plain" ${press}={() => setZoom(100)}>{zoom + '%'}</Button>
         <IconButton ${label}="Zoom in" disabled={zoom >= 200}
           ${press}={() => setZoom(zoom + 25)}>+</IconButton>
+        <IconButton ${label}={expanded ? "Hide tools" : "Show tools"}
+          ${native ? 'accessibilityState={{ expanded }}' : 'aria-expanded={expanded}'}
+          ${press}={() => setExpanded(!expanded)}>{expanded ? "×" : "…"}</IconButton>
       </Toolbar>`
       break
     case 'stepper':

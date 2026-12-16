@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
   Modal,
@@ -13,7 +13,9 @@ import {
   type PressableProps,
   type TextInputProps,
   type ViewProps,
+  type LayoutRectangle,
 } from 'react-native'
+import { ToolPress, Fold, useLiquid, Highlight, FluidItem, useScrub } from './liquid.js'
 import { useSpring } from './motion.js'
 import type { Field } from './inputs.js'
 export { Slider, Switch } from './inputs.js'
@@ -55,10 +57,22 @@ export function Button({
   ...props
 }: ButtonProps) {
   const inside = useContext(InsideSurface)
+  const toolbar = useContext(ToolPress)
+  const bounds = useRef<LayoutRectangle | null>(null)
   const [pressed, press] = useState(false)
-  const scale = useSpring(pressed ? 0.94 : 1, false, 1)
+  const lift = variant === 'glass' && !inside
+  const scale = useSpring(pressed ? (lift ? 1.07 : 0.95) : 1, false, 1)
   return (
-    <Animated.View style={{ transform: [{ scale }], opacity: disabled ? 0.5 : 1 }}>
+    <Animated.View
+      onLayout={
+        toolbar
+          ? (e) => {
+              bounds.current = e.nativeEvent.layout
+            }
+          : undefined
+      }
+      style={{ transform: [{ scale }], opacity: disabled ? 0.5 : 1 }}
+    >
       <Pressable
         accessibilityRole="button"
         disabled={disabled}
@@ -72,10 +86,12 @@ export function Button({
           style,
         ]}
         onPressIn={(e) => {
+          toolbar?.(bounds.current)
           press(true)
           onPressIn?.(e)
         }}
         onPressOut={(e) => {
+          toolbar?.(null)
           press(false)
           onPressOut?.(e)
         }}
@@ -229,15 +245,50 @@ export function Toolbar({
   label,
   children,
   style,
+  expanded,
 }: {
   label: string
   children: ReactNode
   style?: ViewProps['style']
+  /** Keep the last action visible when the toolbar folds. */
+  expanded?: boolean
 }) {
+  const actions = Children.toArray(children)
+  const [rect, select] = useState<LayoutRectangle>()
+  const [held, hold] = useState(false)
+  const [width, resize] = useState(0)
+  const center = rect ? rect.x + rect.width / 2 : 0
+  const motion = useLiquid(center, rect?.width ?? 1, rect?.height ?? 1, !!rect)
+  const scale = useSpring(held ? 1.055 : 1, false, 1)
+  const shift = useSpring(held && width ? (center / width - 0.5) * 12 : 0, false, 0)
+  const opacity = useSpring(held ? 1 : 0)
   return (
-    <Glass accessibilityLabel={label} radius={32} style={[s.toolbar, style]}>
-      {children}
-    </Glass>
+    <Animated.View style={{ alignSelf: 'center', transform: [{ translateX: shift }, { scale }] }}>
+      <Glass accessibilityLabel={label} radius={32} style={[s.toolbar, style]}>
+        <View style={s.row} onLayout={(e) => resize(e.nativeEvent.layout.width)}>
+          {rect && (
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { opacity }]}>
+              <Highlight shape={motion.shape} top={rect.y} height={rect.height} />
+            </Animated.View>
+          )}
+          <ToolPress.Provider
+            value={(next) => {
+              if (next) select(next)
+              hold(!!next)
+            }}
+          >
+            {expanded === undefined ? (
+              children
+            ) : (
+              <>
+                <Fold expanded={expanded}>{actions.slice(0, -1)}</Fold>
+                {actions.at(-1)}
+              </>
+            )}
+          </ToolPress.Provider>
+        </View>
+      </Glass>
+    </Animated.View>
   )
 }
 export function ListRow({
@@ -302,35 +353,41 @@ function Choices<T extends string>({
   disabled,
   kind,
 }: Selection<T> & { kind: 'segment' | 'tab' | 'dock' }) {
-  const [width, resize] = useState(0)
+  const [{ width, height }, resize] = useState({ width: 0, height: 0 })
+  const dock = kind === 'dock'
   const inset = kind === 'segment' ? 3 : 5
   const cell = Math.max(0, width - inset * 2) / Math.max(1, items.length)
   const index = items.findIndex((i) => i.value === value)
-  const position = useSpring(index)
-  const offset = position.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, I18nManager.isRTL ? -cell : cell],
-  })
+  const visual = (n: number) => (I18nManager.isRTL ? items.length - 1 - n : n)
+  const center = (i: number) => inset + cell * (visual(i) + 0.5)
+  const h = dock ? 5 : Math.max(1, height - inset * 2)
+  const motion = useLiquid(center(index), dock ? h : Math.max(1, cell), h, cell > 0 && index >= 0)
+  const handlers = useScrub(
+    width,
+    height,
+    (x) => {
+      const edge = inset + cell / 2
+      const target = x == null ? center(index) : Math.max(edge, Math.min(width - edge, x))
+      motion.follow(target, x != null)
+    },
+    (x) => {
+      const i = visual(Math.floor((x - inset) / cell))
+      return !disabled && items[i] && !items[i].disabled ? i : -1
+    },
+    (i) => onChange(items[i]!.value),
+  )
   const inside = useContext(InsideSurface)
   const content = (
-    <View style={[s.row, { padding: inset }]} onLayout={(e) => resize(e.nativeEvent.layout.width)}>
-      {index >= 0 && kind !== 'dock' && (
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            s.selected,
-            {
-              width: cell,
-              top: inset,
-              bottom: inset,
-              start: inset,
-              transform: [{ translateX: offset }],
-            },
-          ]}
-        />
+    <View
+      {...handlers}
+      style={[s.row, { padding: inset }]}
+      onLayout={({ nativeEvent: { layout } }) => resize(layout)}
+    >
+      {index >= 0 && cell > 0 && (
+        <Highlight shape={motion.shape} top={dock ? height - 8 : inset} height={h} dot={dock} />
       )}
-      {items.map((item) => (
-        <View key={item.value} style={{ flex: 1 }}>
+      {items.map((item, i) => (
+        <FluidItem key={item.value} center={center(i)} width={cell} motion={motion} dock={dock}>
           <Button
             variant="plain"
             disabled={disabled || item.disabled}
@@ -353,16 +410,15 @@ function Choices<T extends string>({
                   s.small,
                   {
                     fontSize: kind === 'tab' ? 11 : 14,
-                    fontWeight: item.value === value ? '700' : '500',
+                    fontWeight: '600',
                   },
                 ]}
               >
                 {item.label}
               </Text>
             )}
-            {kind === 'dock' && item.value === value && <View style={s.dot} />}
           </Button>
-        </View>
+        </FluidItem>
       ))}
     </View>
   )
@@ -651,22 +707,6 @@ const s = StyleSheet.create({
   tray: { backgroundColor: '#0b172b3d', borderRadius: 32, alignSelf: 'stretch' },
   floating: { alignSelf: 'stretch', boxShadow: '0 6px 16px -3px #01081745' },
   item: { gap: 3, paddingHorizontal: 2, paddingVertical: 4 },
-  dot: {
-    position: 'absolute',
-    bottom: 1,
-    width: 4,
-    height: 4,
-    backgroundColor: 'white',
-    borderRadius: 2,
-  },
-  selected: {
-    position: 'absolute',
-    backgroundColor: '#ffffff38',
-    borderRadius: 32,
-    borderWidth: 1,
-    borderColor: '#ffffff4a',
-    boxShadow: '0 2px 6px #00000018, inset 0 1px 2px #ffffff42',
-  },
   rail: { height: 6, backgroundColor: '#ffffff40', borderRadius: 4, overflow: 'hidden' },
   badge: {
     paddingHorizontal: 10,

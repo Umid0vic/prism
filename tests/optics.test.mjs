@@ -9,6 +9,9 @@ import {
   range,
   sksl,
   spring,
+  leadingEdge,
+  trailingEdge,
+  liquidShape,
   uniforms,
 } from '@prism-glass/core'
 
@@ -219,4 +222,28 @@ test('clear glass keeps scene refraction and accepts local overrides', () => {
   assert.deepEqual(materialOptics(scene, 'regular'), scene)
   assert.deepEqual(materialOptics(scene, 'clear'), { ...scene, blur: 1.5, adaptive: false })
   assert.deepEqual(materialOptics(scene, 'clear', { blur: 0, adaptive: true }), { ...scene, blur: 0 })
+})
+
+test('liquid outlines stretch, reverse and form one capsule at rest across frame rates', async () => {
+  const k = await CanvasKitInit()
+  for (const rate of [30, 60, 120]) {
+    let head = { position: 0, velocity: 0 }
+    let tail = head
+    for (let i = 0; i < rate * 3; i++) {
+      const target = i < rate / 5 ? 200 : 0
+      head = spring(head, target, 1 / rate, leadingEdge.stiffness, leadingEdge.damping)
+      tail = spring(tail, target, 1 / rate, trailingEdge.stiffness, trailingEdge.damping)
+      const shape = liquidShape(head.position, tail.position, 82, 44)
+      assert.ok(shape.length >= 82 && shape.length < 220)
+      if (i === rate / 10 - 1) {
+        assert.ok(head.position > 60 && head.position < 130)
+        assert.ok(shape.tension > 0.5)
+      }
+      const path = k.Path.MakeFromSVGString(shape.path)
+      assert.ok(path.contains(shape.length / 2, 22))
+      assert.equal(path.contains(shape.length / 2, -1), false)
+      path.delete()
+    }
+    assert.deepEqual(liquidShape(head.position, tail.position, 82, 44), liquidShape(0, 0, 82, 44))
+  }
 })

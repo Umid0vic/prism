@@ -143,10 +143,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.3.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.4.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.3.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.4.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -406,4 +406,86 @@ test('card switches between clear and regular glass', async ({ page }) => {
   await expect(card).toHaveCSS('--pg-blur', '1.5px')
   await click(page, 'Clear glass')
   await expect(card).toHaveCSS('--pg-blur', '3.5px')
+})
+
+test('the tab lens stretches through intermediate frames, reverses and respects reduced motion', async ({
+  page,
+}) => {
+  await page.goto('/docs/tab-bar')
+  const row = page.getByRole('group', { name: 'Destinations' })
+  const lens = row.locator('.pg-marker')
+  await expect(lens).toBeVisible()
+  const frames = await row.evaluate(async (el) => {
+    const lens = el.querySelector('.pg-marker')
+    const buttons = el.querySelectorAll('button')
+    const samples = []
+    buttons[2].click()
+    for (let i = 0; i < 8; i++) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      samples.push([lens.offsetWidth, lens.style.clipPath])
+    }
+    const before = lens.getBoundingClientRect().x
+    buttons[0].click()
+    await Promise.resolve()
+    return {
+      samples,
+      before,
+      after: lens.getBoundingClientRect().x,
+      max: Math.max(...Array.from(buttons, (b) => b.offsetWidth)),
+    }
+  })
+  expect(frames.samples.some(([w, clip]) => w > frames.max + 5 && clip.startsWith('path('))).toBe(true)
+  expect(frames.after).toBeCloseTo(frames.before)
+  const offset = () =>
+    row.evaluate((el) =>
+      Math.abs(
+        el.querySelector('.pg-marker').getBoundingClientRect().x -
+          el.querySelector('[aria-pressed=true]').getBoundingClientRect().x,
+      ),
+    )
+  await expect.poll(offset).toBeLessThan(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await row.getByRole('button', { name: 'Profile' }).press('Space')
+  expect(await offset()).toBeLessThan(1)
+  await expect(lens).toHaveCSS('clip-path', 'none')
+})
+
+test('drag across segments to preview, commit once on release and cancel outside', async ({ page }) => {
+  await page.goto('/docs/segmented-control')
+  const row = page.getByRole('group', { name: 'Period' })
+  await row.scrollIntoViewIfNeeded()
+  const week = row.getByRole('button', { name: 'Week' })
+  const day = row.getByRole('button', { name: 'Day' })
+  await row.evaluate((el) => {
+    el.dataset.calls = '0'
+    el.addEventListener('click', (e) => {
+      if (e.target.closest('button')) el.dataset.calls = String(Number(el.dataset.calls) + 1)
+    })
+  })
+  const a = await week.boundingBox(),
+    b = await day.boundingBox()
+  await page.mouse.move(a.x + a.width / 2, a.y + 20)
+  await page.mouse.down()
+  await page.mouse.move(b.x + b.width / 2, b.y + 20, { steps: 5 })
+  await expect(week).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.up()
+  await expect(day).toHaveAttribute('aria-pressed', 'true')
+  await page.mouse.down()
+  await page.mouse.move(a.x + a.width / 2, a.y + 20, { steps: 4 })
+  await page.mouse.move(a.x + a.width / 2, a.y - 40)
+  await page.mouse.up()
+  await expect(day).toHaveAttribute('aria-pressed', 'true')
+  await expect(row).toHaveAttribute('data-calls', '1')
+})
+
+test('toolbar folds to its toggle and restores keyboard access', async ({ page }) => {
+  await page.goto('/docs/toolbar')
+  const tools = page.getByRole('group', { name: 'Photo tools' })
+  await tools.getByRole('button', { name: 'Hide photo tools' }).press('Space')
+  await expect(tools.getByRole('button')).toHaveCount(1)
+  await expect.poll(async () => (await tools.boundingBox()).width).toBeLessThan(55)
+  await tools.getByRole('button', { name: 'Show photo tools' }).press('Enter')
+  await expect.poll(async () => (await tools.boundingBox()).width).toBeGreaterThan(180)
+  await tools.getByRole('button', { name: 'Zoom in' }).press('Space')
+  await expect(tools.getByRole('button', { name: 'Reset zoom' })).toHaveText('75%')
 })
