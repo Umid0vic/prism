@@ -231,6 +231,7 @@ export const catalog = [
     'Edit the title or select Favorite. Select Done to save the changes. Select Close to discard them.',
     [
       ...overlay,
+      ['colorScheme', "'light' | 'dark'", 'Set a fixed appearance for custom form content.'],
       ['form', 'boolean', 'Use a form with a fixed header and a scroll area.'],
       [
         'onConfirm',
@@ -248,6 +249,11 @@ export const catalog = [
     'Drag the handle up to expand the sheet. Scroll through the photos. Drag the handle down to return to medium.',
     [
       ...overlay,
+      [
+        'colorScheme',
+        "'light' | 'dark'",
+        'Set a fixed appearance for custom content in an expandable sheet.',
+      ],
       ['expandable', 'boolean', 'Enable medium and large heights.'],
       ['onConfirm', '() => void', 'Optional action for the Done button on an expandable sheet.'],
     ],
@@ -406,4 +412,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.9.0'
+export const version = '1.10.0'

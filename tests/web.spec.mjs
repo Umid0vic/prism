@@ -143,10 +143,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.9.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.10.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.9.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.10.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -910,3 +910,51 @@ test('touch scroll leaves the form header fixed and a header drag closes it', as
   await drag(49, 629)
   await expect(panel).toHaveCount(0)
 })
+
+for (const kind of ['sheet', 'dialog']) {
+  test(kind + ' shows rows under the header and respects transparency and focus', async ({ page }) => {
+    await page.setViewportSize({ width: 402, height: 874 })
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' })
+    await page.goto('/docs/' + kind)
+    await click(page, 'Open ' + kind)
+    const panel = page.getByRole('dialog', { name: 'Photo details' })
+    const header = panel.locator('.pg-sheet-header')
+    const body = panel.locator('.pg-panel-body')
+    if (kind === 'sheet') await panel.locator('.pg-grabber').press('End')
+    await expect(header).toHaveCSS('color', 'rgb(17, 17, 17)')
+    await expect(header).toHaveCSS('backdrop-filter', 'none')
+    const rest = await header.boundingBox()
+    const field = panel.getByRole('textbox')
+    await body.evaluate((node) => {
+      node.scrollTop = 94
+    })
+    await expect(header).toHaveCSS('backdrop-filter', 'blur(2px)')
+    expect((await field.boundingBox()).y).toBeLessThan(rest.y + rest.height)
+    await body.evaluate((node) => {
+      node.scrollTop = 258
+    })
+    const row = panel.getByText('Photo 2', { exact: true })
+    const box = await row.boundingBox()
+    expect(box.y + box.height / 2).toBeGreaterThan(rest.y)
+    expect(box.y + box.height / 2).toBeLessThan(rest.y + rest.height)
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'dark' })
+    await expect(header).toHaveCSS('color', 'rgb(255, 255, 255)')
+    expect(await header.boundingBox()).toEqual(rest)
+    const client = await page.context().newCDPSession(page)
+    await client.send('Emulation.setEmulatedMedia', {
+      features: [
+        { name: 'prefers-reduced-transparency', value: 'reduce' },
+        { name: 'prefers-color-scheme', value: 'light' },
+      ],
+    })
+    await expect(header).toHaveCSS('backdrop-filter', 'none')
+    await expect(header).toHaveCSS('background-color', 'rgb(242, 242, 247)')
+    await field.focus()
+    await expect(field).toBeFocused()
+    expect((await field.boundingBox()).y).toBeGreaterThanOrEqual(rest.y + rest.height)
+    await body.evaluate((node) => {
+      node.scrollTop = 0
+    })
+    await expect(header).not.toHaveAttribute('data-edge')
+  })
+}

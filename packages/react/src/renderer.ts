@@ -359,7 +359,17 @@ export class SceneRenderer {
     image.addEventListener('load', start)
     if (image.complete) start()
     window.addEventListener('resize', this.invalidate)
-    if (!local) window.addEventListener('scroll', this.invalidate, true)
+    // The top-layer editor scrolls inside a stationary surface. Its children
+    // use the parent glass and do not have individual scene samples.
+    const scroll = (e: Event) => {
+      if (
+        e.target instanceof Element &&
+        e.target.matches('.pg-dialog:is([data-expandable],[data-form]) > .pg > .pg-panel-body')
+      )
+        return
+      this.invalidate()
+    }
+    if (!local) window.addEventListener('scroll', scroll, true)
     return () => {
       image.removeEventListener('load', start)
       observer?.disconnect()
@@ -369,7 +379,7 @@ export class SceneRenderer {
       stop()
       media.removeEventListener('change', reset)
       window.removeEventListener('resize', this.invalidate)
-      window.removeEventListener('scroll', this.invalidate, true)
+      window.removeEventListener('scroll', scroll, true)
       cancelAnimationFrame(this.frame)
       this.frame = 0
       this.dirty.clear()

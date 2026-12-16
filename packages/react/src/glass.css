@@ -1100,6 +1100,10 @@ button.pg-list:focus-visible {
   --pg-safe-top: env(safe-area-inset-top, 0px);
   --pg-safe-left: env(safe-area-inset-left, 0px);
   --pg-safe-right: env(safe-area-inset-right, 0px);
+  --pg-header: 70px;
+  --pg-gap: 34px;
+  --pg-paper: light-dark(#f2f2f7, #1c1c1e);
+  color-scheme: light dark;
   margin: 0;
   inset: auto;
   max-height: none;
@@ -1109,25 +1113,41 @@ button.pg-list:focus-visible {
 .pg-dialog:is([data-expandable], [data-form]) > .pg {
   height: 100%;
   padding: 0;
-  --pg-tint: rgb(28 28 30 / var(--pg-opacity));
+  color: light-dark(#111, white);
+  --pg-tint: light-dark(rgb(242 242 247 / var(--pg-opacity)), rgb(28 28 30 / var(--pg-opacity)));
 }
 .pg-dialog:is([data-expandable], [data-form]) .pg-panel-body {
   flex: 1;
-  padding: 30px 16px max(20px, env(safe-area-inset-bottom));
+  scroll-padding-top: var(--pg-header);
+  padding: calc(var(--pg-header) + var(--pg-gap)) 16px max(20px, env(safe-area-inset-bottom));
   user-select: none;
 }
 .pg-sheet-header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: var(--pg-header);
   display: grid;
   grid-template-columns: 44px 1fr 44px;
   align-items: center;
   padding: 0 15px;
   opacity: var(--pg-reveal, 1);
 }
+/* Filter only the strip behind the controls, once the list approaches it. */
+.pg-sheet-header[data-edge] {
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  background: linear-gradient(
+    light-dark(#fffffff2, #29292bf2),
+    light-dark(#ffffffea, #29292bea) 65%,
+    light-dark(#ffffffc0, #29292bc0)
+  );
+}
 .pg-sheet-header button {
   font:
     24px/1 system-ui,
     sans-serif;
-  color: white;
+  color: inherit;
   border: none;
   border-radius: 50%;
   height: 44px;
@@ -1135,6 +1155,7 @@ button.pg-list:focus-visible {
   cursor: pointer;
 }
 .pg-sheet-header button:nth-child(3) {
+  color: white;
   background: #007aff;
 }
 .pg-sheet-header .pg-grabber {
@@ -1159,7 +1180,7 @@ button.pg-list:focus-visible {
   width: 58px;
   height: 4px;
   left: calc(50% - 29px);
-  background: #ffffff59;
+  background: light-dark(#3c3c434d, #ffffff59);
 }
 .pg-dialog:is([data-expandable], [data-form]),
 .pg-dialog:is([data-expandable], [data-form]) > .pg {
@@ -1167,7 +1188,7 @@ button.pg-list:focus-visible {
   border-bottom-right-radius: var(--pg-radius) !important;
 }
 .pg-dialog[data-opaque] > .pg {
-  background: #1c1c1e;
+  background: var(--pg-paper);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -1178,7 +1199,8 @@ button.pg-list:focus-visible {
 .pg-dialog[data-form] {
   border-radius: 36px;
   transition: none;
-  color-scheme: light dark;
+  --pg-header: 74px;
+  --pg-gap: 30px;
   overflow: hidden;
 }
 .pg-dialog[data-form]::backdrop {
@@ -1186,8 +1208,7 @@ button.pg-list:focus-visible {
   backdrop-filter: none;
 }
 .pg-dialog[data-form] > .pg {
-  background: light-dark(#f2f2f7, #1c1c1e);
-  color: light-dark(#111, white);
+  background: var(--pg-paper);
   box-shadow: none;
 }
 .pg-dialog[data-form] > .pg::before {
@@ -1208,30 +1229,48 @@ button.pg-list:focus-visible {
   cursor: grab;
   user-select: none;
 }
-.pg-dialog[data-form] .pg-sheet-header button:first-child {
+.pg-dialog:is([data-expandable], [data-form]) .pg-sheet-header button:first-child {
   color: inherit;
   background: light-dark(#ffffff88, #ffffff24);
   box-shadow:
     0 1px 5px #0001,
     inset 0 0 0 1px #8883;
 }
-.pg-dialog[data-form] :focus-visible {
+.pg-dialog:is([data-expandable], [data-form]) :focus-visible {
   outline-color: light-dark(#005ac4, #a6d9ff);
 }
-.pg-dialog[data-form] .pg-field {
+.pg-dialog:is([data-expandable], [data-form]) .pg-field {
   color: inherit;
   caret-color: light-dark(#007aff, #a6d9ff);
   background: light-dark(#0001, #fff1);
   user-select: text;
 }
-.pg-dialog[data-form] .pg-field::placeholder {
+.pg-dialog:is([data-expandable], [data-form]) .pg-field::placeholder {
   color: light-dark(#626269, #ccc);
 }
-.pg-dialog[data-form] .pg-switch[aria-checked='false'] {
+.pg-dialog:is([data-expandable], [data-form]) .pg-switch[aria-checked='false'] {
   background: light-dark(#c6c6cb, #ffffff42);
 }
 @media (max-height: 500px) {
-  .pg-dialog[data-form] .pg-panel-body {
-    padding-top: 12px;
+  .pg-dialog[data-form] {
+    --pg-gap: 12px;
+  }
+}
+.pg-dialog:is([data-expandable], [data-form]) .pg-list:not(:last-child) {
+  border-color: light-dark(#0002, #ffffff29);
+}
+.pg-dialog:is([data-expandable], [data-form]) button.pg-list:enabled:hover {
+  background: light-dark(#0001, #fff2);
+}
+.pg-dialog:is([data-expandable], [data-form])
+  .pg-btn:is([data-variant='plain'], [data-variant='glass']) {
+  color: inherit;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .pg-dialog:is([data-expandable], [data-form]) > .pg,
+  .pg-sheet-header[data-edge] {
+    background: var(--pg-paper) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }

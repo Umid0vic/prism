@@ -1,6 +1,58 @@
-# Prism 1.9 reference checks
+# Prism 1.10 reference checks
 
-## Form dialogs
+## Header appearance
+
+The SwiftUI reference and the two demos use a title field, a Favorite switch and 24 photo labels.
+The local iOS 27 simulator uses a 402 × 874 point display.
+The tests captured the panels at rest, after two list gestures and after a return to the first row.
+The sheet tests also covered a 262 point pull from medium height and a return from large height.
+
+In SwiftUI, Photo 2 remains faintly visible behind Close after the first list gesture.
+Prism 1.9 cut the label off at the header boundary.
+Prism 1.10 keeps the list under the actions on both panels.
+The same gesture can stop at a different row because the list retains momentum.
+
+The browser uses a two pixel backdrop blur on the header.
+On supported iOS versions, Prism uses clear system glass under a gradient.
+Android and earlier iOS versions use the gradient alone.
+The native labels under the controls remain sharper than in SwiftUI.
+The sheet corners and the amount of color from the scene also differ.
+
+On the simulator, the Expo sheet changed from dark to light with Photo 9 under the header.
+The Expo form changed from light to dark at the same row.
+Both lists kept their positions. The form reopened without the header tint.
+
+The dark Expo sheet at medium height shows horizontal bands from the lake behind the title field.
+The SwiftUI reference shows a smooth color change there.
+
+Each strip was one point high. The comparison used the mean luma from x = 160 to 290 points.
+The sample used y = 530 through 563 points. The mean absolute change per point was 1.32 in Expo and 0.14 in SwiftUI.
+The scale runs from 0 to 255. This sample covers one scene.
+
+The iOS tests covered text input and rotation. The simulator did not show a software keyboard.
+The Expo Go tool button can cover a header action.
+
+The native tests use mocks for accessibility preferences. They do not measure screen reader behavior.
+The Android checks use Jest and a Hermes export. No Android device was available.
+
+### Browser measurements
+
+One local Chromium run used a 402 × 874 pixel viewport.
+The script sent 20 wheel events of 20 pixels each. The two headers stayed in position.
+
+| Panel | List travel | Browser task time | WebGL draws | Scene image bounds reads |
+| --- | ---: | ---: | ---: | ---: |
+| Large sheet | 400 px | 21.0 ms | 0 | 0 |
+| Form | 400 px | 18.5 ms | 0 | 0 |
+
+The script reads the change in the Chromium `TaskDuration` counter across the entire scroll and a 250 ms pause.
+This includes other browser tasks. It excludes GPU and display time.
+Each subsequent idle second had zero animation callbacks and zero draws.
+These samples do not predict device frame rates.
+
+Use `node scripts/interaction.mjs https://prism.osmans.app` to repeat the checks.
+
+## Prism 1.9 form dialogs
 
 The local SwiftUI reference uses a form sheet with an inline title, two actions and 26 rows.
 The Expo and web demos use the same title, field, switch and 24 photo labels.
@@ -21,7 +73,7 @@ Both apps accepted text and kept the header in view after rotation.
 The simulator reported a keyboard, but the screenshots show no software keyboard.
 
 The dark forms use the same center color, `#1c1c1e`.
-The SwiftUI header reveals blurred text from the list. The Prism header hides that text.
+The SwiftUI header revealed blurred text from the list. The Prism 1.9 header hid that text.
 In portrait, the Expo Go tool button intercepted taps on Done.
 The test selected Done in landscape and opened the form again in portrait.
 The title kept the new value, Lake Tahoe Park.
@@ -60,7 +112,7 @@ Both sheets reached large after release. The next drag moved the list below the 
 A 235 point pull on the grip returned both sheets to medium. A final downward drag closed them.
 The SwiftUI title also permitted direct dismissal from large in a separate test.
 
-The Expo app uses a dark surface. The reference uses a light surface.
+The Prism 1.8 Expo app used a dark surface. The reference used a light surface.
 The row heights, corner curves and source transitions still differ.
 The Expo Go tool button covered part of Done at large height.
 
@@ -209,8 +261,8 @@ The controls outside the panel group received a visual or source review. The 1.6
 | Alert | SwiftUI alert | Both widths are about 320 points on the simulator. Compare large text and the choice of color scheme. |
 | Popover | SwiftUI popover | Both widths are about 290 points. Prism uses a separate pointer and a close button. Compare the pointer seam. |
 | ActionSheet | SwiftUI confirmation dialog | The anchored panel is about 240 points wide. The original bottom layout remains available. Check a source near a side edge. |
-| Sheet | SwiftUI medium and large detents | The expandable sheet supports both heights. Compare the transition from dark to light and the scroll edge below the header. |
-| Dialog | SwiftUI form sheet | The form uses the available phone height. Compare the scroll edge and the header actions at large text sizes. |
+| Sheet | SwiftUI medium and large detents | The expandable sheet supports both heights and appearances. The medium sheet transmits less color through its rows. |
+| Dialog | SwiftUI form sheet | The list passes under the header. Check the header actions at large text sizes. |
 | GlassScene | SwiftUI image background | Prism samples a registered image. The system can sample live content. |
 | Glass | Regular and clear system glass | Compare the local color and contrast of both materials on the horizon. |
 | Card | Rounded glass group | Check the corner profile and the distance between child controls and the edge. |

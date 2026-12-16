@@ -258,12 +258,13 @@ function Panel({
   )
 }
 
-export type SheetProps = OverlayProps & { expandable?: boolean; onConfirm?: () => void }
+type EditorProps = OverlayProps & { onConfirm?: () => void; colorScheme?: 'light' | 'dark' }
+export type SheetProps = EditorProps & { expandable?: boolean }
 export function Sheet(props: SheetProps) {
   if (props.expandable) return <ExpandableSheet {...props} />
   return <Overlay {...props} kind="sheet" />
 }
-export type DialogProps = OverlayProps & { form?: boolean; onConfirm?: () => void }
+export type DialogProps = EditorProps & { form?: boolean }
 export function Dialog(props: DialogProps) {
   if (props.form) {
     if (Platform.OS === 'ios') return <SystemForm {...props} />

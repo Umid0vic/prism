@@ -10,6 +10,8 @@ import {
   useWindowDimensions,
   useColorScheme,
 } from 'react-native'
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
+import { useSolid } from './motion.js'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
   cancelAnimation,
@@ -35,6 +37,23 @@ import { InsideSurface, SheetBackdrop, useReducedMotion } from './surface.js'
 type Props = SheetProps & DialogProps
 export const LightForm = createContext(false)
 
+function usePanelScroll() {
+  const scrollY = useSharedValue(0)
+  const onScroll = useAnimatedScrollHandler((event) => {
+    scrollY.value = event.contentOffset.y
+  })
+  return { scrollY, onScroll }
+}
+
+function usePanelLight(scheme: Props['colorScheme']) {
+  const system = useColorScheme()
+  return (scheme ?? system) === 'light'
+}
+
+function headerHeight(form: boolean | undefined, width: number, height: number) {
+  return form ? (width > height && height < 500 ? 94 : 74) : 70
+}
+
 // UIKit owns presentation, rotation, interactive dismissal and the scroll handoff.
 export function SystemForm(props: DialogProps) {
   const reduced = useReducedMotion()
@@ -49,11 +68,19 @@ export function SystemForm(props: DialogProps) {
     >
       <SafeAreaProvider>
         <InsideSurface.Provider value={true}>
-          <Contents {...props} />
+          <FormContents {...props} />
         </InsideSurface.Provider>
       </SafeAreaProvider>
     </Modal>
   )
+}
+
+// Keep the offset inside the modal. A fresh scroll view starts at zero
+// even when its previous instance closed partway through the list.
+function FormContents(props: DialogProps) {
+  const list = usePanelScroll()
+  const light = usePanelLight(props.colorScheme)
+  return <Contents {...props} {...list} light={light} />
 }
 
 export function ExpandableSheet(props: Props) {
@@ -85,10 +112,14 @@ function Panel({
   children,
   onClose,
   onConfirm,
+  colorScheme,
   anchorRef,
   keep,
 }: Props & { keep: (value: boolean) => void }) {
+  const light = usePanelLight(colorScheme)
+  const solid = useSolid()
   const window = useWindowDimensions()
+  const header = headerHeight(form, window.width, window.height)
   const safe = useSafeAreaInsets()
   const reduced = useReducedMotion()
   const [area, resize] = useState({ width: window.width, height: window.height })
@@ -153,10 +184,7 @@ function Panel({
           overshootClamping: true,
         })
   }
-  const scrollY = useSharedValue(0)
-  const onScroll = useAnimatedScrollHandler((e) => {
-    scrollY.value = e.contentOffset.y
-  })
+  const { scrollY, onScroll } = usePanelScroll()
   const scroll = Gesture.Native()
   const start = useSharedValue({ x: 0, y: 0, lift: 0, body: false, scroll: false })
   const dragging = useSharedValue(false)
@@ -175,7 +203,7 @@ function Panel({
         x: touch.absoluteX,
         y: touch.absoluteY,
         lift: lift.value,
-        body: touch.y > (form ? 74 : 70),
+        body: touch.y > header,
         scroll: scrollY.value > 0.5,
       }
     })
@@ -270,9 +298,15 @@ function Panel({
           {!form && (
             <InsideSurface.Provider value={false}>
               <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-                <SheetBackdrop bounds={sample} width={metrics.width} height={metrics.large} />
+                {!solid && (
+                  <SheetBackdrop bounds={sample} width={metrics.width} height={metrics.large} />
+                )}
                 <Animated.View
-                  style={[StyleSheet.absoluteFill, { backgroundColor: '#1c1c1e' }, tint]}
+                  style={[
+                    StyleSheet.absoluteFill,
+                    { backgroundColor: light ? '#f2f2f7' : '#1c1c1e' },
+                    !solid && tint,
+                  ]}
                 />
               </View>
             </InsideSurface.Provider>
@@ -280,7 +314,19 @@ function Panel({
           <InsideSurface.Provider value={true}>
             <Animated.View style={[styles.fill, !form && reveal]}>
               <Contents
-                {...{ form, label, onClose, onConfirm, scroll, onScroll, large, settle, children }}
+                {...{
+                  form,
+                  label,
+                  onClose,
+                  onConfirm,
+                  scroll,
+                  scrollY,
+                  onScroll,
+                  light,
+                  large,
+                  settle,
+                  children,
+                }}
               />
             </Animated.View>
           </InsideSurface.Provider>
@@ -297,24 +343,36 @@ function Contents({
   children,
   scroll,
   onScroll,
+  scrollY,
+  light,
   large,
   settle,
-}: Pick<Props, 'form' | 'label' | 'onClose' | 'onConfirm' | 'children'> & {
-  scroll?: ReturnType<typeof Gesture.Native>
-  onScroll?: ReturnType<typeof useAnimatedScrollHandler>
-  large?: boolean
-  settle?: (next: number) => void
-}) {
+}: Pick<Props, 'form' | 'label' | 'onClose' | 'onConfirm' | 'children'> &
+  ReturnType<typeof usePanelScroll> & {
+    scroll?: ReturnType<typeof Gesture.Native>
+    light: boolean
+    large?: boolean
+    settle?: (next: number) => void
+  }) {
   const safe = useSafeAreaInsets()
   const { width, height } = useWindowDimensions()
   const landscape = width > height && height < 500
-  const scheme = useColorScheme()
-  const light = form && scheme === 'light'
+  const header = headerHeight(form, width, height)
+  const solid = useSolid()
+  const gap = form && landscape ? 20 : form ? 30 : 34
+  // Fade in before the first row reaches the controls. The same offset
+  // decides whether a downward gesture belongs to the list.
+  const edge = useAnimatedStyle(() => ({
+    opacity: solid ? 1 : Math.min(1, Math.max(0, scrollY.value / gap)),
+  }))
+  const glass = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable()
+  const wash = light ? '#ffffff' : '#29292b'
   const list = (
     <Animated.ScrollView
       style={styles.fill}
       onScroll={onScroll}
       scrollEventThrottle={16}
+      scrollIndicatorInsets={{ top: header }}
       bounces={false}
       overScrollMode="never"
       accessibilityLabel={label}
@@ -323,7 +381,7 @@ function Contents({
       keyboardDismissMode={form && Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
       contentContainerStyle={{
         paddingHorizontal: 16,
-        paddingTop: form && landscape ? 20 : 30,
+        paddingTop: header + gap,
         paddingBottom: Math.max(20, safe.bottom),
         gap: 10,
       }}
@@ -332,7 +390,7 @@ function Contents({
     </Animated.ScrollView>
   )
   return (
-    <LightForm.Provider value={!!light}>
+    <LightForm.Provider value={light}>
       <View
         style={[
           styles.fill,
@@ -348,7 +406,35 @@ function Contents({
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
       >
-        <View style={[styles.header, form && { height: landscape ? 94 : 74 }]}>
+        <View style={[styles.header, { height: header, marginBottom: -header }]}>
+          <Animated.View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { overflow: 'hidden' }, edge]}
+          >
+            {solid ? (
+              <View style={[styles.fill, { backgroundColor: light ? '#f2f2f7' : '#1c1c1e' }]} />
+            ) : (
+              <>
+                {/* Keep the refractive rim outside the header. */}
+                {glass && (
+                  <GlassView
+                    glassEffectStyle="clear"
+                    colorScheme={light ? 'light' : 'dark'}
+                    style={{ position: 'absolute', inset: -12 }}
+                  />
+                )}
+                <View
+                  style={[
+                    styles.fill,
+                    {
+                      backgroundColor: wash + 'cf',
+                      experimental_backgroundImage: `linear-gradient(to bottom, ${wash}d8, ${wash}b5 65%, ${wash}00)`,
+                    },
+                  ]}
+                />
+              </>
+            )}
+          </Animated.View>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Close"
@@ -383,8 +469,8 @@ function Contents({
                   settle?.(actionName === 'increment' ? 1 : 0)
               }}
             >
-              <View style={styles.grip} />
-              <Text style={styles.title} numberOfLines={1}>
+              <View style={[styles.grip, light && { backgroundColor: '#3c3c434d' }]} />
+              <Text style={[styles.title, light && styles.ink]} numberOfLines={1}>
                 {label}
               </Text>
             </Pressable>
@@ -425,7 +511,7 @@ const styles = StyleSheet.create({
     borderCurve: 'continuous',
     boxShadow: '0 10px 32px #0003',
   },
-  header: { height: 70, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center' },
+  header: { zIndex: 1, paddingHorizontal: 15, flexDirection: 'row', alignItems: 'center' },
   handle: { flex: 1, height: 70, alignItems: 'center', justifyContent: 'center' },
   grip: {
     position: 'absolute',

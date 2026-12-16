@@ -228,6 +228,21 @@ An image scene supplies the native panel texture. Without that texture, Prism us
 See the [component review](coverage.md) for measurements and limits.
 Open [Menu](https://prism.osmans.app/docs/menu), [Popover](https://prism.osmans.app/docs/popover), or [Alert](https://prism.osmans.app/docs/alert) for complete examples.
 
+### Header appearance
+
+An expandable sheet or a form uses the system appearance by default.
+The list moves behind the header. The title and actions stay in position.
+The header covers the list when you select Reduce Transparency on iOS or in a browser with this option.
+
+Use the default colors for `ListRow` and `TextField`.
+For custom web labels, inherit the text color.
+For React Native labels, use `useColorScheme()` to select the text color.
+
+If your sheet uses white text on a dark background, set `colorScheme="dark"` on the expandable `Sheet`.
+Use `colorScheme="light"` for dark text on a light background.
+The same options apply to `Dialog` with `form`.
+The option does not change custom colors or the appearance of the rest of the app.
+
 ### Form dialogs
 
 Use `form` on a `Dialog` to keep the title and actions above a long form.
@@ -291,7 +306,7 @@ return (
 )
 ```
 
-For Prism Native 1.8, add the two new peer dependencies to the host app.
+For Prism Native 1.8 or later, include these two peer dependencies in the host app.
 Use Gesture Handler 2.30.x with Expo SDK 55.
 The sheet supplies the gesture root and the safe area provider inside its modal.
 

@@ -1,8 +1,16 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react-native'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import App from '../src/App'
-import { Card, Progress, Sheet, Dialog, SegmentedControl } from '@prism-glass/native'
-import { Text, Platform, StyleSheet } from 'react-native'
+import {
+  Card,
+  Progress,
+  Sheet,
+  Dialog,
+  SegmentedControl,
+  ListRow,
+  TextField,
+} from '@prism-glass/native'
+import { AccessibilityInfo, Text, Platform, StyleSheet } from 'react-native'
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
 
 // Jest has no native view manager or GPU. The actual SkSL program runs in
@@ -294,4 +302,54 @@ test('form has a static title, separate confirmation and accessible dismissal', 
   fireEvent(title, 'accessibilityEscape')
   fireEvent.press(screen.getByLabelText('Close'))
   expect(close).toHaveBeenCalledTimes(2)
+})
+
+test.each(['sheet', 'form'])('%s keeps the list under the header and honors fixed colors', (kind) => {
+  const Panel = kind === 'sheet' ? Sheet : Dialog
+  const panel = (colorScheme) => (
+    <Panel
+      open
+      {...(kind === 'sheet' ? { expandable: true } : { form: true })}
+      label="Editor"
+      colorScheme={colorScheme}
+      onClose={() => {}}
+    >
+      <TextField accessibilityLabel="Title" />
+      <ListRow title="Photo" />
+    </Panel>
+  )
+  const view = render(panel('light'))
+  const list = screen.getByLabelText('Editor')
+  expect(list.props.contentContainerStyle.paddingTop).toBe(104)
+  expect(list.props.scrollIndicatorInsets.top).toBe(kind === 'sheet' ? 70 : 74)
+  expect(StyleSheet.flatten(screen.getByText('Photo').props.style).color).toBe('#111')
+  expect(StyleSheet.flatten(screen.getByLabelText('Title').props.style).color).toBe('#111')
+  expect(JSON.stringify(view.toJSON())).toContain('linear-gradient')
+  view.rerender(panel('dark'))
+  expect(StyleSheet.flatten(screen.getByText('Photo').props.style).color).toBe('white')
+  expect(StyleSheet.flatten(screen.getByLabelText('Title').props.style).color).toBe('white')
+})
+
+test('iOS Reduce Transparency removes the header glass', async () => {
+  if (Platform.OS !== 'ios') return
+  isGlassEffectAPIAvailable.mockReturnValue(true)
+  isLiquidGlassAvailable.mockReturnValue(true)
+  const preference = jest
+    .spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled')
+    .mockResolvedValue(true)
+  try {
+    const view = render(
+      <Dialog open form label="Editor" onClose={() => {}}>
+        <Text>Photo</Text>
+      </Dialog>,
+    )
+    expect(JSON.stringify(view.toJSON())).toContain('GlassView')
+    await waitFor(() => {
+      expect(JSON.stringify(view.toJSON())).not.toContain('GlassView')
+    })
+  } finally {
+    preference.mockRestore()
+    isGlassEffectAPIAvailable.mockReturnValue(false)
+    isLiquidGlassAvailable.mockReturnValue(false)
+  }
 })

@@ -277,23 +277,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.photo-form {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border-radius: 22px;
-  background: #ffffff10;
-}
-.photo-form > .pg-list {
-  min-height: 46px;
-}
-.photo-form > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 17px;
-}
-
 .photo-details {
   border-radius: 24px;
   padding-inline: 16px;
@@ -302,14 +285,29 @@
     17px system-ui,
     sans-serif;
 }
-.photo-details > div {
+.pg-dialog[data-expandable] .photo-details {
+  background: light-dark(#ffffff66, #ffffff12);
+}
+.photo-details > button {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  border: none;
+}
+.photo-details > button:is(:hover, :active) {
+  background: light-dark(#0001, #fff1);
+}
+.photo-details > :is(div, button) {
   display: flex;
   align-items: center;
   justify-content: space-between;
   min-height: 54px;
   border-top: 1px solid light-dark(#0001, #fff2);
 }
-.pg-dialog[data-form] .photo-details .pg-field {
+.pg-dialog:is([data-form], [data-expandable]) .photo-details .pg-field {
   min-height: 54px;
   padding-inline: 0;
   background: transparent;

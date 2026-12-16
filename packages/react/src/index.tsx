@@ -623,11 +623,13 @@ export interface OverlayProps {
   className?: string
   anchorRef?: RefObject<HTMLElement | null>
 }
-export type SheetProps = OverlayProps & { expandable?: boolean; onConfirm?: () => void }
-export type DialogProps = OverlayProps & { form?: boolean; onConfirm?: () => void }
+type EditorProps = OverlayProps & { onConfirm?: () => void; colorScheme?: 'light' | 'dark' }
+export type SheetProps = EditorProps & { expandable?: boolean }
+export type DialogProps = EditorProps & { form?: boolean }
 function Overlay({
   form,
   expandable,
+  colorScheme,
   onConfirm,
   open,
   onClose,
@@ -656,6 +658,7 @@ function Overlay({
       aria-label={label}
       role={kind === 'alert' ? 'alertdialog' : undefined}
       aria-modal="true"
+      style={(expandable || form) && colorScheme ? { colorScheme } : undefined}
       data-expandable={expandable || undefined}
       data-form={form || undefined}
       onClickCapture={(e) => {

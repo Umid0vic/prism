@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View, useColorScheme } from 'react-native'
+import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { Heart, Bookmark, Star, X, Calendar, Image, Type } from 'lucide-react-native'
 import {
   ActionSheet,
@@ -8,7 +8,6 @@ import {
   Alert,
   Button,
   Dialog,
-  ListRow,
   Menu,
   Popover,
   Sheet,
@@ -32,23 +31,6 @@ export function Panels() {
   const [removed, remove] = useState(false)
   const [title, rename] = useState('Lake Tahoe')
   const [draft, change] = useState({ title, favorite })
-  const light = useColorScheme() === 'light'
-  const ink = { color: light ? '#111' : 'white', fontSize: 17 }
-  const row = {
-    minHeight: 54,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderColor: light ? '#0003' : '#fff3',
-    justifyContent: 'center' as const,
-  }
-  const editor = (
-    <TextField
-      accessibilityLabel="Photo title"
-      placeholder="Photo title"
-      value={title}
-      onChangeText={rename}
-      returnKeyType="done"
-    />
-  )
   const toggle = (
     <View style={s.row}>
       <Text style={s.label}>Favorite</Text>
@@ -156,20 +138,13 @@ export function Panels() {
         {toggle}
       </Popover>
       <Sheet {...sheet.panel} expandable onConfirm={sheet.close} label="Photo details">
-        <View style={{ backgroundColor: '#ffffff10', borderRadius: 22, overflow: 'hidden' }}>
-          {editor}
-          <View style={{ paddingHorizontal: 17, paddingVertical: 10 }}>{toggle}</View>
-          {Array.from({ length: 24 }, (_, i) => (
-            <ListRow
-              key={i}
-              title={'Photo ' + (i + 1)}
-              onPress={() => {
-                rename('Photo ' + (i + 1))
-                sheet.close()
-              }}
-            />
-          ))}
-        </View>
+        <PhotoRows
+          {...{ title, favorite, rename, save }}
+          pick={(value) => {
+            rename(value)
+            sheet.close()
+          }}
+        />
       </Sheet>
       <Dialog
         {...dialog.panel}
@@ -181,38 +156,75 @@ export function Panels() {
           dialog.close()
         }}
       >
-        <View
-          style={{
-            backgroundColor: light ? 'white' : '#2c2c2e',
-            paddingHorizontal: 16,
-            borderRadius: 24,
-          }}
-        >
-          <TextField
-            accessibilityLabel="Photo title"
-            placeholder="Photo title"
-            value={draft.title}
-            style={{ ...ink, backgroundColor: 'transparent', paddingHorizontal: 0, minHeight: 54 }}
-            onChangeText={(title) => change({ ...draft, title })}
-            returnKeyType="done"
-          />
-          <View style={[row, s.row]}>
-            <Text style={ink}>Favorite</Text>
-            <View>
-              <Switch
-                label="Favorite"
-                value={draft.favorite}
-                onChange={(favorite) => change({ ...draft, favorite })}
-              />
-            </View>
-          </View>
-          {Array.from({ length: 24 }, (_, i) => (
-            <View key={i} style={row}>
-              <Text style={ink}>{'Photo ' + (i + 1)}</Text>
-            </View>
-          ))}
-        </View>
+        <PhotoRows
+          {...draft}
+          rename={(title) => change({ ...draft, title })}
+          save={(favorite) => change({ ...draft, favorite })}
+        />
       </Dialog>
+    </View>
+  )
+}
+
+function PhotoRows({
+  title,
+  favorite,
+  rename,
+  save,
+  pick,
+}: {
+  title: string
+  favorite: boolean
+  rename: (value: string) => void
+  save: (value: boolean) => void
+  pick?: (value: string) => void
+}) {
+  const light = useColorScheme() === 'light'
+  const ink = { color: light ? '#111' : 'white', fontSize: 17 }
+  const row = {
+    minHeight: 54,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: light ? '#0003' : '#fff3',
+    justifyContent: 'center' as const,
+  }
+  return (
+    <View
+      style={{
+        backgroundColor: pick ? (light ? '#ffffff66' : '#ffffff12') : light ? 'white' : '#2c2c2e',
+        paddingHorizontal: 16,
+        borderRadius: 24,
+      }}
+    >
+      <TextField
+        accessibilityLabel="Photo title"
+        placeholder="Photo title"
+        value={title}
+        style={{ ...ink, backgroundColor: 'transparent', paddingHorizontal: 0, minHeight: 54 }}
+        onChangeText={rename}
+        returnKeyType="done"
+      />
+      <View style={[row, s.row]}>
+        <Text style={ink}>Favorite</Text>
+        <View>
+          <Switch label="Favorite" value={favorite} onChange={save} />
+        </View>
+      </View>
+      {Array.from({ length: 24 }, (_, i) =>
+        pick ? (
+          <Pressable
+            key={i}
+            style={row}
+            accessibilityRole="button"
+            onPress={() => pick('Photo ' + (i + 1))}
+          >
+            <Text style={ink}>{'Photo ' + (i + 1)}</Text>
+          </Pressable>
+        ) : (
+          <View key={i} style={row}>
+            <Text style={ink}>{'Photo ' + (i + 1)}</Text>
+          </View>
+        ),
+      )}
     </View>
   )
 }

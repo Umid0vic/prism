@@ -17,6 +17,7 @@ export function installSheet(
 ) {
   const grip = el.querySelector<HTMLElement>(form ? '.pg-form-title' : '.pg-grabber')!
   const body = el.querySelector<HTMLElement>('.pg-panel-body')!
+  const header = el.querySelector<HTMLElement>('.pg-sheet-header')!
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const events = new AbortController()
   const options = { signal: events.signal }
@@ -41,6 +42,23 @@ export function installSheet(
     owner: 'pending' | 'scroll' | 'sheet'
   }
   let drag: Drag | null = null
+
+  function updateEdge() {
+    header.toggleAttribute('data-edge', body.scrollTop > 0)
+  }
+  body.addEventListener('scroll', updateEdge, { ...options, passive: true })
+  updateEdge()
+
+  function revealFocus() {
+    const field = document.activeElement
+    if (!(field instanceof HTMLElement) || !body.contains(field)) return
+    const rect = field.getBoundingClientRect()
+    const top = header.getBoundingClientRect().bottom
+    const bottom = body.getBoundingClientRect().bottom
+    if (rect.top < top) body.scrollTop += rect.top - top
+    else if (rect.bottom > bottom) body.scrollTop += rect.bottom - bottom
+  }
+  body.addEventListener('focusin', revealFocus, options)
 
   function paint(moving = false) {
     if (form) {
@@ -79,13 +97,6 @@ export function installSheet(
       el.style.left = center - next.width / 2 + 'px'
       el.style.top = bottom - next.inset - next.large + 'px'
       el.style.setProperty('--pg-radius', next.inset ? '36px' : '0px')
-      const field = document.activeElement
-      if (field instanceof HTMLElement && body.contains(field)) {
-        const rect = field.getBoundingClientRect()
-        const bounds = body.getBoundingClientRect()
-        if (rect.bottom > bounds.bottom) body.scrollTop += rect.bottom - bounds.bottom
-        else if (rect.top < bounds.top) body.scrollTop += rect.top - bounds.top
-      }
     }
     if (next.travel !== metrics.travel || (form && next.large !== metrics.large)) {
       cancelAnimationFrame(frame)
@@ -94,6 +105,7 @@ export function installSheet(
     }
     metrics = next
     paint()
+    revealFocus()
   }
   function tick(time: number) {
     const end = target * metrics.travel

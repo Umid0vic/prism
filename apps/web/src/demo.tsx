@@ -118,7 +118,7 @@ function Control({ id }: { id: Id }) {
   const [active, toggle] = useState(false),
     [amount, adjust] = useState(65),
     [value, select] = useState('Week'),
-    [text, type] = useState('')
+    [text, type] = useState(id === 'sheet' ? 'Lake Tahoe' : '')
   const [liked, like] = useState(false)
   const [zoom, setZoom] = useState(100)
   const [guests, setGuests] = useState(2)
@@ -374,10 +374,10 @@ function Control({ id }: { id: Id }) {
         <>
           <Button {...overlay.trigger}>Open sheet</Button>
           <Sheet {...overlay.panel} label="Photo details" expandable onConfirm={overlay.close}>
-            <div className="photo-form">
+            <div className="photo-details">
               <TextField
                 aria-label="Photo title"
-                placeholder="Lake Tahoe"
+                placeholder="Photo title"
                 value={text}
                 onChange={(e) => type(e.target.value)}
               />
@@ -386,14 +386,16 @@ function Control({ id }: { id: Id }) {
                 <Switch label="Favorite" checked={liked} onChange={like} />
               </div>
               {Array.from({ length: 24 }, (_, i) => (
-                <ListRow
+                <button
                   key={i}
-                  title={'Photo ' + (i + 1)}
+                  type="button"
                   onClick={() => {
                     type('Photo ' + (i + 1))
                     overlay.close()
                   }}
-                />
+                >
+                  Photo {i + 1}
+                </button>
               ))}
             </div>
           </Sheet>

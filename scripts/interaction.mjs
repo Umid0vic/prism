@@ -110,6 +110,37 @@ try {
   console.log('sheet idle', await report())
   if (Math.abs(medium.y - pull.y - 262) > 2 || large.y >= pull.y)
     throw Error('The sheet did not follow the drag.')
+  const client = await page.context().newCDPSession(page)
+  await client.send('Performance.enable')
+  const taskTime = async () =>
+    (await client.send('Performance.getMetrics')).metrics.find((m) => m.name === 'TaskDuration').value
+  async function scrollCost(panel, name) {
+    const body = panel.locator('.pg-panel-body')
+    const header = panel.locator('.pg-sheet-header')
+    const rest = await header.boundingBox()
+    await report()
+    const before = await taskTime()
+    // Native wheel scroll, with no animation loop in the test or the header.
+    await page.mouse.move(201, 440)
+    for (let i = 0; i < 20; i++) await page.mouse.wheel(0, 20)
+    await page.waitForTimeout(250)
+    const taskMs = ((await taskTime()) - before) * 1000
+    const cost = await report()
+    const offset = await body.evaluate((node) => node.scrollTop)
+    if (
+      offset < 300 ||
+      !(await header.evaluate((node) => node.hasAttribute('data-edge'))) ||
+      (await header.boundingBox()).y !== rest.y
+    )
+      throw Error('The list or header moved to an incorrect position.')
+    await page.waitForTimeout(1000)
+    console.log(name + ' scroll', { offset, taskMs, cost, idle: await report() })
+    await body.evaluate((node) => {
+      node.scrollTop = 0
+    })
+    await panel.locator('.pg-sheet-header:not([data-edge])').waitFor()
+  }
+  await scrollCost(sheet, 'sheet')
   const grip = sheet.locator('.pg-grabber')
   await grip.press('ArrowDown')
   await page.waitForTimeout(800)
@@ -138,7 +169,7 @@ try {
   console.log('form idle', await report())
   if (Math.abs(pulled.y - rest.y - 170) > 2 || Math.abs(returned.y - rest.y) > 1)
     throw Error('The form did not follow the pull or return to its initial position.')
-  const client = await page.context().newCDPSession(page)
+  await scrollCost(form, 'form')
   const touch = (type, y) =>
     client.send('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 201, y }] : [] })
   await touch('touchStart', rest.y + 37)

@@ -89,6 +89,7 @@ export function Button({
   ...props
 }: ButtonProps) {
   const inside = useContext(InsideSurface)
+  const light = useContext(LightForm)
   const toolbar = useContext(ToolPress)
   const bounds = useRef<LayoutRectangle | null>(null)
   const [pressed, press] = useState(false)
@@ -118,7 +119,15 @@ export function Button({
           style={StyleSheet.absoluteFill}
         />
       )}
-      {typeof children === 'string' ? <Text style={s.text}>{children}</Text> : children}
+      {typeof children === 'string' ? (
+        <Text
+          style={[s.text, light && (variant === 'plain' || variant === 'glass') && { color: '#111' }]}
+        >
+          {children}
+        </Text>
+      ) : (
+        children
+      )}
     </>
   )
   if (group)
@@ -373,7 +382,10 @@ export function ListRow({
           <Text style={[s.small, { opacity: 0.78 }, light && { color: '#111' }]}>{subtitle}</Text>
         )}
       </View>
-      {trailing ?? (onPress && <Text style={s.symbol}>{I18nManager.isRTL ? '‹' : '›'}</Text>)}
+      {trailing ??
+        (onPress && (
+          <Text style={[s.symbol, light && { color: '#666' }]}>{I18nManager.isRTL ? '‹' : '›'}</Text>
+        ))}
     </>
   )
   return onPress ? (
@@ -384,14 +396,15 @@ export function ListRow({
       onPress={onPress}
       style={({ pressed }) => [
         s.list,
-        pressed && { backgroundColor: '#ffffff21' },
+        light && { borderColor: '#0002' },
+        pressed && { backgroundColor: light ? '#0001' : '#ffffff21' },
         disabled && { opacity: 0.5 },
       ]}
     >
       {content}
     </Pressable>
   ) : (
-    <View style={s.list}>{content}</View>
+    <View style={[s.list, light && { borderColor: '#0002' }]}>{content}</View>
   )
 }
 export interface Item<T extends string> {
