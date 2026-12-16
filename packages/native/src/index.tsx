@@ -1,12 +1,9 @@
 import { Children, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
-  Modal,
-  Platform,
   Pressable,
   StyleSheet,
   I18nManager,
-  ScrollView,
   Text,
   TextInput,
   View,
@@ -19,8 +16,8 @@ import { ToolPress, Fold, useLiquid, Highlight, FluidItem, useScrub } from './li
 import { useSpring } from './motion.js'
 import type { Field } from './inputs.js'
 export { Slider, Switch } from './inputs.js'
-import { clamp, range, type RangeOptions, type Action, type ButtonVariant } from '@prism-glass/core'
-import { InsideSurface, Glass, useReducedMotion, type GlassProps } from './surface.js'
+import { clamp, range, type RangeOptions, type ButtonVariant } from '@prism-glass/core'
+import { InsideSurface, Glass, type GlassProps } from './surface.js'
 export {
   Glass,
   GlassScene,
@@ -40,6 +37,7 @@ export {
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   children: ReactNode
+  ref?: React.Ref<View>
   variant?: ButtonVariant
   material?: GlassProps['material']
   mode?: GlassProps['mode']
@@ -510,88 +508,7 @@ export function Toast({
     </Glass>
   )
 }
-export interface OverlayProps {
-  label: string
-  open: boolean
-  onClose: () => void
-  children: ReactNode
-}
-function Overlay({ label, open, onClose, children, sheet }: OverlayProps & { sheet?: boolean }) {
-  const reduced = useReducedMotion()
-  return (
-    <Modal
-      visible={open}
-      transparent
-      animationType={reduced ? 'none' : sheet ? 'slide' : 'fade'}
-      onRequestClose={onClose}
-    >
-      <View style={[s.scrim, { justifyContent: sheet ? 'flex-end' : 'center' }]}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss"
-        />
-        <InsideSurface.Provider value={false}>
-          <Glass
-            mode={Platform.OS === 'ios' ? 'system' : 'liquid'}
-            accessibilityViewIsModal
-            accessibilityLabel={label}
-            tintColor="#181a35a8"
-            radius={sheet ? 34 : 28}
-            onAccessibilityEscape={onClose}
-            style={[s.panel, !sheet && { maxWidth: 360 }]}
-          >
-            {sheet && <View style={s.grabber} />}
-            <View style={s.heading}>
-              <Text style={[s.text, { fontSize: 19, flex: 1 }]}>{label}</Text>
-              <IconButton accessibilityLabel="Close" onPress={onClose}>
-                ×
-              </IconButton>
-            </View>
-            <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 12 }}>
-              {children}
-            </ScrollView>
-          </Glass>
-        </InsideSurface.Provider>
-      </View>
-    </Modal>
-  )
-}
-export function Sheet(props: OverlayProps) {
-  return <Overlay {...props} sheet />
-}
-export function Dialog(props: OverlayProps) {
-  return <Overlay {...props} />
-}
-export function ActionSheet({
-  label,
-  open,
-  onClose,
-  actions,
-  cancelLabel = 'Cancel',
-}: Omit<OverlayProps, 'children'> & { actions: readonly Action[]; cancelLabel?: string }) {
-  return (
-    <Sheet label={label} open={open} onClose={onClose}>
-      {actions.map((action) => (
-        <Button
-          key={action.label}
-          variant={action.destructive ? 'destructive' : 'glass'}
-          disabled={action.disabled}
-          onPress={() => {
-            onClose()
-            action.onPress()
-          }}
-        >
-          {action.label}
-        </Button>
-      ))}
-      <Button variant="plain" onPress={onClose}>
-        {cancelLabel}
-      </Button>
-    </Sheet>
-  )
-}
+export * from './overlay.js'
 const s = StyleSheet.create({
   plain: { backgroundColor: 'transparent', borderWidth: 0 },
   prominent: { backgroundColor: '#007aff', borderColor: '#ffffff57' },
@@ -673,15 +590,6 @@ const s = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderColor: '#ffffff30',
   },
-  grabber: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#ffffff66',
-    alignSelf: 'center',
-    marginTop: -10,
-  },
-
   text: { color: 'white', fontSize: 16, fontWeight: '600' },
   small: { color: 'white', fontSize: 13, fontWeight: '500' },
   button: {
@@ -716,7 +624,4 @@ const s = StyleSheet.create({
     overflow: 'hidden',
     alignSelf: 'flex-start',
   },
-  scrim: { flex: 1, paddingHorizontal: 16, paddingVertical: 40, backgroundColor: '#0f112c66' },
-  panel: { width: '100%', maxWidth: 550, alignSelf: 'center', padding: 22, gap: 16, maxHeight: '100%' },
-  heading: { alignItems: 'center', justifyContent: 'space-between', flexDirection: 'row' },
 })

@@ -69,14 +69,34 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
         } />
       </Card>`
       break
+    case 'menu':
+      state = "const [sort, setSort] = useState('Date')"
+      body = `<Button {...overlay.trigger}>{'Sort by ' + sort}</Button>
+      <Menu {...overlay.panel} label="Sort photos"
+        actions={['Date', 'Name', 'Size'].map(label => ({
+          label, checked: label === sort, onPress: () => setSort(label),
+        }))} />`
+      break
+    case 'popover':
+      deps.add('Switch')
+      state = 'const [saved, setSaved] = useState(false)'
+      body = `<Button {...overlay.trigger}>Photo details</Button>
+      <Popover {...overlay.panel} label="Photo details">
+        ${wrap('Lake Tahoe · 4.2 MB')}
+        <Switch label="Favorite" ${native ? 'value' : 'checked'}={saved} onChange={setSaved} />
+      </Popover>`
+      break
+    case 'alert':
+      state = 'const [removed, setRemoved] = useState(false)'
+      body = `{removed ? <Button ${press}={() => setRemoved(false)}>Restore photo</Button> :
+        <Button {...overlay.trigger}>Remove photo</Button>}
+      <Alert {...overlay.panel} label="Remove photo?" message="The original stays in your library."
+        actions={[{ label: 'Remove', destructive: true, onPress: () => setRemoved(true) }]} />`
+      break
     case 'action-sheet':
-      deps.add('Button')
-      state = `const [open, setOpen] = useState(false)
-  const [saved, setSaved] = useState(false)`
-      body = `<Button variant="prominent" ${press}={() => setOpen(true)}>
-        {saved ? 'Saved' : 'Photo actions'}
-      </Button>
-      <ActionSheet label="Photo actions" open={open} onClose={() => setOpen(false)}
+      state = 'const [saved, setSaved] = useState(false)'
+      body = `<Button {...overlay.trigger}>{saved ? 'Saved' : 'Photo actions'}</Button>
+      <ActionSheet label="Photo actions" {...overlay.panel}
         actions={[
           { label: 'Save', onPress: () => setSaved(true) },
           { label: 'Remove', destructive: true, disabled: !saved, onPress: () => setSaved(false) },
@@ -140,24 +160,29 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
     }
     case 'dialog':
     case 'sheet':
+      body = `<Button {...overlay.trigger}>Open ${id}</Button>
+      <${name} label="Quick preview" {...overlay.panel}>
+        <Button ${press}={overlay.close}>Done</Button>
+      </${name}>`
+      break
     case 'toast':
       deps.add('Button')
       state = 'const [open, setOpen] = useState(false)'
-      body =
-        id === 'toast'
-          ? `{open ? (
+      body = `{open ? (
         <Toast onDismiss={() => setOpen(false)}>Saved to library</Toast>
       ) : (
         <Button ${press}={() => setOpen(true)}>Show toast</Button>
       )}`
-          : `<Button ${press}={() => setOpen(true)}>Open ${id}</Button>
-      <${name} label="Quick preview" open={open} onClose={() => setOpen(false)}>
-        <Button ${press}={() => setOpen(false)}>Done</Button>
-      </${name}>`
       break
     case 'badge':
       body = panel('<Badge>12</Badge>')
       break
+  }
+  let hook = ''
+  if (body.includes('overlay.trigger')) {
+    deps.add('Button')
+    deps.add('useOverlay')
+    hook = `const overlay = useOverlay(${id === 'menu' ? "'menu'" : ''})\n  `
   }
   const config = JSON.stringify(settings, null, 2).replaceAll(/"(\w+)":/g, '$1:')
   return `${state ? "import { useState } from 'react'\n" : ''}${text ? "import { Text } from 'react-native'\n" : ''}import { ${[...deps].join(', ')} } from '@prism-glass/${native ? 'native' : 'react'}'
@@ -165,7 +190,7 @@ ${native ? '' : "import '@prism-glass/react/glass.css'\n"}
 const optics = ${config}
 
 export default function Example() {
-  ${state ? state + '\n  ' : ''}return (
+  ${hook}${state ? state + '\n  ' : ''}return (
     <GlassScene ${native ? `source={require('./${assetName(bg)}')}` : `local src="/${assetName(bg)}"`} optics={optics}
       style={{ ${native ? "flex: 1, alignItems: 'center', justifyContent: 'center'" : "height: 320, display: 'grid', placeItems: 'center'"} }}>
       ${body}

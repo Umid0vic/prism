@@ -22,6 +22,7 @@ const overlay: Prop[] = [
   ['open', 'boolean', 'Controls visibility.'],
   ['onClose', '() => void', 'Close request from the backdrop, close button or system dismissal.'],
   ['label', 'string', 'Accessible name for the panel.'],
+  ['anchorRef', 'RefObject', 'Optional source control. Pass the panel props from useOverlay().'],
   ['children', 'ReactNode', 'Panel contents.'],
 ]
 const material: Prop = [
@@ -170,6 +171,45 @@ export const catalog = [
     choices,
   ),
   entry(
+    'menu',
+    'Menu',
+    'Overlays',
+    'dusk',
+    'Choose a command or change the current selection.',
+    "Use useOverlay('menu') for a menu button. Press the arrow keys to move between commands.",
+    [
+      ...overlay.slice(0, 4),
+      [
+        'actions',
+        'Action[]',
+        'Supply a label and onPress. Add an icon, checked, disabled or destructive as necessary.',
+      ],
+    ],
+  ),
+  entry(
+    'popover',
+    'Popover',
+    'Overlays',
+    'alps',
+    'Inspect a detail or change an option at the source button.',
+    'Keep the title short. Tap outside the panel or press Escape to close it.',
+    overlay,
+  ),
+  entry(
+    'alert',
+    'Alert',
+    'Overlays',
+    'petal',
+    'Ask for a decision before you remove an item.',
+    'Name the action and explain its effect. Cancel retains the original item.',
+    [
+      ...overlay.slice(0, 4),
+      ['message', 'string', 'Optional detail below the title.'],
+      ['actions', 'Action[]', 'Supply a label and onPress. Set destructive for removal.'],
+      ['cancelLabel', 'string', 'Text for the cancel button.'],
+    ],
+  ),
+  entry(
     'dialog',
     'Dialog',
     'Overlays',
@@ -184,7 +224,7 @@ export const catalog = [
     'Overlays',
     'surf',
     'Present contextual actions in a panel at the bottom of the screen.',
-    'Make content scrollable if it could exceed the available height. Respect the device safe area.',
+    'Drag the handle down to close the sheet. Long content scrolls within the panel.',
     overlay,
   ),
   entry(
@@ -294,10 +334,10 @@ export const catalog = [
     'Action sheet',
     'Overlays',
     'bloom',
-    'Present a short list of actions at the bottom of the screen.',
+    'Show actions at the source button. Without an anchor, the panel opens at the bottom.',
     'Use unique labels. The sheet requests dismissal before it calls the selected action.',
     [
-      ...overlay.slice(0, 3),
+      ...overlay.slice(0, 4),
       [
         'actions',
         'Action[]',
@@ -341,4 +381,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.4.0'
+export const version = '1.5.0'

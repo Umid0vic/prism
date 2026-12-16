@@ -204,3 +204,21 @@ test('drag selection respects scrolling, cancellation and disabled items', () =>
   }
   expect(choose.mock.calls).toEqual([['C']])
 })
+
+test('panel controls select a sort order and require an explicit removal', () => {
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Panels'))
+  fireEvent.press(screen.getByText('Sort by Date'))
+  expect(screen.getByLabelText('Date').props.accessibilityState.checked).toBe(true)
+  fireEvent.press(screen.getByLabelText('Name'))
+  expect(screen.getByText('Sort by Name')).toBeTruthy()
+  fireEvent.press(screen.getByText('Remove photo'))
+  fireEvent.press(screen.getByText('Cancel'))
+  fireEvent.press(screen.getByText('Remove photo'))
+  fireEvent.press(screen.getByText('Remove'))
+  expect(screen.getByText('Restore photo')).toBeTruthy()
+  fireEvent.press(screen.getByText('Photo details'))
+  expect(screen.getByText('June 12, 2026 · 4.2 MB')).toBeTruthy()
+  fireEvent.press(screen.getByLabelText('Close'))
+  expect(screen.queryByText('June 12, 2026 · 4.2 MB')).toBeNull()
+})

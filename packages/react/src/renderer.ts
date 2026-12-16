@@ -133,8 +133,10 @@ function pipeline(image: HTMLImageElement) {
           surface.style.setProperty('--pg-shadow', shadow)
       }
       const scale = Math.min(devicePixelRatio, 2, 2048 / Math.max(box.width, box.height))
-      const w = Math.ceil(box.width * scale),
-        h = Math.ceil(box.height * scale)
+      // Keep the backing store stable as the panel transforms. Sample its current screen rect.
+      const panel = surface.parentElement?.classList.contains('pg-dialog')
+      const w = Math.min(2048, Math.ceil((panel ? canvas.offsetWidth : box.width) * scale)),
+        h = Math.min(2048, Math.ceil((panel ? canvas.offsetHeight : box.height) * scale))
       // Grow only. All lenses share one context and one texture per scene.
       if (buffer.width < w) buffer.width = w
       if (buffer.height < h) buffer.height = h

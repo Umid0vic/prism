@@ -1,0 +1,116 @@
+import { useState } from 'react'
+import { Text, View } from 'react-native'
+import { Calendar, Image, Type } from 'lucide-react-native'
+import {
+  ActionSheet,
+  Alert,
+  Button,
+  Dialog,
+  ListRow,
+  Menu,
+  Popover,
+  Sheet,
+  Switch,
+  TextField,
+  useOverlay,
+} from '@prism-glass/native'
+import { s } from './styles'
+
+export function Panels() {
+  const menu = useOverlay('menu'),
+    actions = useOverlay(),
+    alert = useOverlay(),
+    details = useOverlay(),
+    sheet = useOverlay(),
+    dialog = useOverlay()
+  const [sort, select] = useState('Date')
+  const [favorite, save] = useState(false)
+  const [removed, remove] = useState(false)
+  const [title, rename] = useState('Lake Tahoe')
+  const editor = (
+    <TextField
+      accessibilityLabel="Photo title"
+      placeholder="Photo title"
+      value={title}
+      onChangeText={rename}
+      returnKeyType="done"
+    />
+  )
+  const toggle = (
+    <View style={s.row}>
+      <Text style={s.label}>Favorite</Text>
+      <Switch label="Favorite" value={favorite} onChange={save} />
+    </View>
+  )
+  return (
+    <View style={{ gap: 24, alignItems: 'center' }}>
+      <Button {...menu.trigger}>{'Sort by ' + sort}</Button>
+      <Button {...actions.trigger}>Photo actions</Button>
+      {removed ? (
+        <Button onPress={() => remove(false)}>Restore photo</Button>
+      ) : (
+        <Button {...alert.trigger}>Remove photo</Button>
+      )}
+      <Button {...details.trigger}>Photo details</Button>
+      <Button {...sheet.trigger}>Open sheet</Button>
+      <Button {...dialog.trigger}>Open dialog</Button>
+      <Menu
+        {...menu.panel}
+        label="Sort photos"
+        actions={['Date', 'Name', 'Size'].map((label, i) => {
+          const Icon = [Calendar, Type, Image][i]!
+          return {
+            label,
+            checked: sort === label,
+            icon: <Icon size={19} color="white" />,
+            onPress: () => select(label),
+          }
+        })}
+      />
+      <ActionSheet
+        {...actions.panel}
+        label="Photo actions"
+        actions={[
+          { label: 'Favorite', onPress: () => save(true) },
+          {
+            label: 'Remove favorite',
+            destructive: true,
+            disabled: !favorite,
+            onPress: () => save(false),
+          },
+        ]}
+      />
+      <Alert
+        {...alert.panel}
+        label="Remove photo?"
+        message="The original stays in your library."
+        actions={[{ label: 'Remove', destructive: true, onPress: () => remove(true) }]}
+      />
+      <Popover {...details.panel} label={title || 'Photo details'}>
+        <Text style={s.label}>June 12, 2026 · 4.2 MB</Text>
+        {toggle}
+      </Popover>
+      <Sheet {...sheet.panel} label="Photo details">
+        {editor}
+        {toggle}
+        {Array.from({ length: 24 }, (_, i) => (
+          <ListRow
+            key={i}
+            title={'Photo ' + (i + 1)}
+            onPress={() => {
+              rename('Photo ' + (i + 1))
+              sheet.close()
+            }}
+          />
+        ))}
+      </Sheet>
+      <Dialog {...dialog.panel} label="Photo details">
+        {editor}
+        {toggle}
+        <Button variant="prominent" onPress={dialog.close}>
+          Done
+        </Button>
+      </Dialog>
+    </View>
+  )
+}

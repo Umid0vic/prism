@@ -136,3 +136,48 @@ export function range(value: number, { min = 0, max = 100, step = 1 }: RangeOpti
   }
 }
 export { leadingEdge, trailingEdge, liquidShape } from './liquid.js'
+
+export type PanelKind = 'dialog' | 'sheet' | 'alert' | 'popover' | 'menu' | 'actions'
+
+/** Use the same corner of the source and panel. Flip toward the larger free space. */
+export function panelFrame(kind: PanelKind, view: Rect, size: Size, source?: Rect) {
+  const { width, height } = size
+  const bottom = kind === 'sheet' || (kind === 'actions' && !source)
+  const anchored = !!source && (kind === 'menu' || kind === 'popover' || kind === 'actions')
+  const midX = view.x + view.width / 2
+  const midY = view.y + view.height / 2
+  let x = midX - width / 2
+  let y = bottom ? view.y + view.height - height : midY - height / 2
+  let pointer: 'top' | 'bottom' | undefined
+  if (anchored) {
+    x = source.x + (source.x + source.width / 2 > midX ? source.width - width : 0)
+    y = source.y + (source.y + source.height / 2 > midY ? source.height - height : 0)
+    if (Math.abs(source.x + source.width / 2 - midX) < width / 4)
+      x = source.x + (source.width - width) / 2
+    if (kind !== 'menu') {
+      x = source.x + (source.width - width) / 2
+      const above = source.y - view.y
+      const below = view.y + view.height - source.y - source.height
+      if (above >= height + 13) {
+        y = source.y - height - 13
+        pointer = 'bottom'
+      } else if (below >= height + 13) {
+        y = source.y + source.height + 13
+        pointer = 'top'
+      }
+    }
+  }
+  x = view.x + clamp(x - view.x, Math.max(0, view.width - width))
+  y = view.y + clamp(y - view.y, Math.max(0, view.height - height))
+  return {
+    x,
+    y,
+    anchored,
+    pointer,
+    tip: source ? Math.max(32, clamp(source.x + source.width / 2 - x, width - 32)) : width / 2,
+    dx: source ? source.x + source.width / 2 - x - width / 2 : 0,
+    dy: source ? source.y + source.height / 2 - y - height / 2 : bottom ? height + 48 : 0,
+    sx: source ? clamp(source.width / width) : bottom ? 1 : 0.86,
+    sy: source ? clamp(source.height / height) : bottom ? 1 : 0.86,
+  }
+}

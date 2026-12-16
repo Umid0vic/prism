@@ -14,6 +14,10 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
+import { usePanel, navigateMenu } from './overlay.js'
+export { useOverlay } from './overlay.js'
+import type { RefObject } from 'react'
+import type { PanelKind } from '@prism-glass/core'
 import { createPortal } from 'react-dom'
 import {
   defaults,
@@ -586,6 +590,7 @@ export interface OverlayProps {
   label: string
   children: ReactNode
   className?: string
+  anchorRef?: RefObject<HTMLElement | null>
 }
 function Overlay({
   open,
@@ -593,42 +598,45 @@ function Overlay({
   label,
   children,
   className = '',
-  sheet,
-}: OverlayProps & { sheet?: boolean }) {
-  const ref = useRef<HTMLDialogElement>(null)
+  anchorRef,
+  kind,
+}: OverlayProps & { kind: PanelKind }) {
   const context = useContext(Context)
-  useLayoutEffect(() => {
-    if (!open || !ref.current) return
-    const el = ref.current
-    const trigger = document.activeElement
-    el.showModal()
-    return () => {
-      el.close()
-      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
-    }
-  }, [open])
+  const { ref, mounted, handle } = usePanel(open, kind, anchorRef, onClose, context.scene?.repaint)
   const value = useMemo(() => ({ ...context, inside: false }), [context])
-  if (!open || typeof document === 'undefined') return null
+  const sheet = kind === 'sheet' || (kind === 'actions' && !anchorRef)
+  const close = kind === 'dialog' || kind === 'sheet' || kind === 'popover'
+  if (!mounted || typeof document === 'undefined') return null
   return createPortal(
     <dialog
       aria-label={label}
-      className={`pg-dialog ${sheet ? 'pg-sheet' : ''} ${className}`}
+      role={kind === 'alert' ? 'alertdialog' : undefined}
+      aria-modal="true"
+      onClickCapture={(e) => {
+        if (!open) {
+          e.preventDefault()
+          e.stopPropagation()
+        }
+      }}
+      className={`pg-dialog pg-panel-${kind} ${sheet ? 'pg-sheet' : ''} ${className}`}
       ref={ref}
       onCancel={(e) => {
         e.preventDefault()
-        onClose()
+        if (open) onClose()
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
+        if (open && kind !== 'alert' && e.target === e.currentTarget) onClose()
       }}
     >
       <Context.Provider value={value}>
-        <Glass radius={sheet ? 32 : 28}>
-          {sheet && <span className="pg-grabber" aria-hidden />}
-          <IconButton className="pg-close" aria-label="Close" onClick={onClose}>
-            ×
-          </IconButton>
-          {children}
+        <Glass radius={sheet ? 36 : kind === 'alert' ? 32 : 28} optics={{ blur: 16, depth: 0.76 }}>
+          {sheet && <span className="pg-grabber" aria-hidden {...handle} />}
+          {close && (
+            <IconButton className="pg-close" aria-label="Close" onClick={onClose}>
+              ×
+            </IconButton>
+          )}
+          <div className="pg-panel-body">{children}</div>
         </Glass>
       </Context.Provider>
     </dialog>,
@@ -636,10 +644,96 @@ function Overlay({
   )
 }
 export function Dialog(props: OverlayProps) {
-  return <Overlay {...props} />
+  return <Overlay {...props} kind="dialog" />
 }
 export function Sheet(props: OverlayProps) {
-  return <Overlay {...props} sheet />
+  return <Overlay {...props} kind="sheet" />
+}
+export function Popover(props: OverlayProps) {
+  return <Overlay {...props} kind="popover" />
+}
+
+type Commands = Omit<OverlayProps, 'children'> & { actions: readonly Action[]; cancelLabel?: string }
+
+export function Menu({
+  actions,
+  ...props
+}: Omit<Commands, 'actions' | 'cancelLabel'> & {
+  actions: readonly (Action & { icon?: ReactNode; checked?: boolean })[]
+}) {
+  const checks = actions.some((a) => a.checked !== undefined)
+  return (
+    <Overlay {...props} kind="menu">
+      <div role="menu" aria-label={props.label} onKeyDown={navigateMenu}>
+        {actions.map((a) => (
+          <button
+            type="button"
+            key={a.label}
+            role={a.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
+            aria-checked={a.checked}
+            disabled={a.disabled}
+            className={a.destructive ? 'pg-danger' : ''}
+            onClick={() => {
+              props.onClose()
+              a.onPress()
+            }}
+          >
+            {checks && (
+              <span aria-hidden className="pg-check">
+                {a.checked ? '✓' : ''}
+              </span>
+            )}
+            {a.icon && <span aria-hidden>{a.icon}</span>}
+            {a.label}
+          </button>
+        ))}
+      </div>
+    </Overlay>
+  )
+}
+
+function PanelChoices({
+  actions,
+  cancelLabel = 'Cancel',
+  message,
+  kind,
+  ...props
+}: Commands & { message?: string; kind: 'alert' | 'actions' }) {
+  const alert = kind === 'alert'
+  const cancel = (
+    <Button className="pg-cancel" variant="plain" onClick={props.onClose}>
+      {cancelLabel}
+    </Button>
+  )
+  return (
+    <Overlay {...props} kind={kind} className={'pg-actions ' + (props.className ?? '')}>
+      <strong>{props.label}</strong>
+      {message && <p>{message}</p>}
+      <div className={alert && actions.length === 1 ? 'pg-pair' : 'pg-stack'}>
+        {alert && cancel}
+        {actions.map((a) => (
+          <Button
+            key={a.label}
+            variant={a.destructive ? 'destructive' : alert ? 'prominent' : 'glass'}
+            disabled={a.disabled}
+            onClick={() => {
+              props.onClose()
+              a.onPress()
+            }}
+          >
+            {a.label}
+          </Button>
+        ))}
+        {!alert && (!props.anchorRef || cancelLabel !== 'Cancel') && cancel}
+      </div>
+    </Overlay>
+  )
+}
+export function ActionSheet(props: Commands) {
+  return <PanelChoices {...props} kind="actions" />
+}
+export function Alert(props: Commands & { message?: string }) {
+  return <PanelChoices {...props} kind="alert" />
 }
 
 export function NavigationBar({
@@ -815,34 +909,5 @@ export function ListRow({
     </button>
   ) : (
     <div className="pg-list">{content}</div>
-  )
-}
-
-export function ActionSheet({
-  label,
-  actions,
-  cancelLabel = 'Cancel',
-  ...props
-}: Omit<OverlayProps, 'children'> & { actions: readonly Action[]; cancelLabel?: string }) {
-  return (
-    <Sheet {...props} label={label} className={'pg-actions ' + (props.className ?? '')}>
-      <strong>{label}</strong>
-      {actions.map((action) => (
-        <Button
-          key={action.label}
-          variant={action.destructive ? 'destructive' : 'glass'}
-          disabled={action.disabled}
-          onClick={() => {
-            props.onClose()
-            action.onPress()
-          }}
-        >
-          {action.label}
-        </Button>
-      ))}
-      <Button variant="plain" onClick={props.onClose}>
-        {cancelLabel}
-      </Button>
-    </Sheet>
   )
 }

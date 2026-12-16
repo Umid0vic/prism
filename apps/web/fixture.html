@@ -9,8 +9,21 @@
     <script type="module">
       import { createElement as h } from 'react'
       import { createRoot } from 'react-dom/client'
-      import { Glass, Button } from '@prism-glass/react'
+      import { Glass, Button, Sheet, useOverlay } from '@prism-glass/react'
       import '@prism-glass/react/glass.css'
+      function SheetExample() {
+        const { trigger, panel } = useOverlay()
+        return h(
+          'div',
+          null,
+          h('button', trigger, 'Long sheet'),
+          h(
+            Sheet,
+            { ...panel, label: 'Long sheet' },
+            Array.from({ length: 60 }, (_, i) => h('p', { key: i }, 'Row ' + i)),
+          ),
+        )
+      }
       createRoot(document.getElementById('root')).render(
         h(
           'main',
@@ -21,6 +34,7 @@
             optics: { blur: 0, refraction: 1 },
           }),
           h(Button, null, 'Standalone'),
+          h(SheetExample),
         ),
       )
     </script>

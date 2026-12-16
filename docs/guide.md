@@ -36,7 +36,7 @@ Choose **Inspect** in the header, then select a highlighted control. Inspect rea
 | Path                  | Contents                                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `/lens`               | Drag a continuous lens across a sharp horizon. Isolate blur, refraction, reflections and foreground controls. |
-| `/components`         | Filterable catalog of 22 live React examples                                                                  |
+| `/components`         | Filterable catalog of 25 live React examples                                                                  |
 | `/docs`               | Installation instructions and local npm archives for both platforms                                           |
 | `/docs/optics`        | Optical settings, defaults and fallbacks                                                                      |
 | `/docs/accessibility` | Motion, contrast, keyboard and screen reader guidance                                                         |
@@ -139,8 +139,43 @@ export function Example() {
 | Actions    | `Button`, `IconButton`. Supply `aria-label` on web and `accessibilityLabel` on native for an icon-only action.                                                                                                     |
 | Input      | `Slider`, `Switch`, `TextField`. The slider and switch accept a label and an `onChange` callback with the next value. The web switch uses `checked`, native uses `value`. Text fields accept platform input props. |
 | Navigation | `SegmentedControl`, `TabBar`, `Dock`. Pass `label`, `value`, `onChange` and `items` with unique string values, labels and optional icons. Selection is controlled.                                                 |
-| Overlays   | `Dialog`, `Sheet`. Pass `open`, `label`, `onClose` and content. Web uses a modal HTML dialog. Native uses a transparent Modal with platform back dismissal.                                                        |
+| Overlays   | `Dialog`, `Sheet`, `Menu`, `Popover`, `Alert`, `ActionSheet`. See [Panels](#panels) for trigger and dismissal options.                                                        |
 | Feedback   | `Badge`, `Progress` with a label and 0–1 value, `Toast` with optional `onDismiss` and duration in ms. Set duration to 0 for manual dismissal.                                                                      |
+
+### Panels
+
+Use the same hook on both platforms. Import the components from the package for your platform.
+Keep the panel in the tree to let the spring reverse when you close it.
+
+```tsx
+const menu = useOverlay('menu')
+return (
+  <>
+    <Button {...menu.trigger}>Sort photos</Button>
+    <Menu {...menu.panel} label="Sort photos" actions={actions} />
+  </>
+)
+```
+
+Use `useOverlay()` for an alert, popover, dialog, sheet, or action sheet.
+Pass `overlay.close` to a custom Done button.
+For an external state variable, supply `open`, `onClose`, and an optional `anchorRef` instead.
+On the web, attach the ref to an HTML element. On native, attach it to a button or view.
+
+A menu opens over its source. A popover or action sheet uses space above or below the source.
+Without a source, an action sheet opens at the bottom.
+An anchored action sheet omits the standard Cancel row. A custom cancel label adds the row.
+
+An alert requires a decision or a system dismissal. A tap outside the alert does not close it.
+
+On the web, use the arrow keys, Home, End, or the first letter of a menu item.
+Press Escape to close the panel. Drag the sheet handle down to close a sheet.
+
+The web panel tracks the visual viewport. The native panel uses a modal and a scroll view.
+An image scene supplies the native panel texture. Without that texture, Prism uses the platform fallback.
+
+See the [component review](coverage.md) for measurements and limits.
+Open [Menu](https://prism.osmans.app/docs/menu), [Popover](https://prism.osmans.app/docs/popover), or [Alert](https://prism.osmans.app/docs/alert) for complete examples.
 
 ### Selection and motion
 
@@ -205,7 +240,7 @@ npm run portable
 npm pack --workspace packages/core --workspace packages/react --workspace packages/native
 ```
 
-The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 44 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
+The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 50 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
 
 The libraries emit ESM and declarations under packages/*/dist. The web build goes to apps/web/dist and the optional self-contained HTML to dist/Liquid-Glass.html. The Expo export in apps/mobile/dist contains Hermes bytecode and assets for both platforms. It needs a compatible native runtime. Native compilation, device performance, accessibility and appearance on iOS 26, earlier iOS and Android devices should be checked before release.
 

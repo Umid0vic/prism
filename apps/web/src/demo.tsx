@@ -1,5 +1,8 @@
 import { useCallback, useState } from 'react'
 import {
+  Calendar,
+  Image,
+  Type,
   X,
   SlidersHorizontal,
   Layers,
@@ -26,6 +29,10 @@ import {
   ListRow,
   SearchField,
   Stepper,
+  Menu,
+  Alert,
+  Popover,
+  useOverlay,
   ActionSheet,
   Button,
   IconButton,
@@ -58,6 +65,7 @@ export const showcase = {
   adaptive: true,
 }
 function Control({ id }: { id: Id }) {
+  const overlay = useOverlay(id === 'menu' ? 'menu' : undefined)
   const [active, toggle] = useState(false),
     [amount, adjust] = useState(65),
     [value, select] = useState('Week'),
@@ -132,15 +140,60 @@ function Control({ id }: { id: Id }) {
           />
         </Card>
       )
+    case 'menu':
+      return (
+        <>
+          <Button {...overlay.trigger}>Sort by {text || 'Date'}</Button>
+          <Menu
+            {...overlay.panel}
+            label="Sort photos"
+            actions={['Date', 'Name', 'Size'].map((label, i) => ({
+              label,
+              icon: [<Calendar size={19} />, <Type size={19} />, <Image size={19} />][i],
+              checked: label === (text || 'Date'),
+              onPress: () => type(label),
+            }))}
+          />
+        </>
+      )
+    case 'popover':
+      return (
+        <>
+          <Button {...overlay.trigger}>Photo details</Button>
+          <Popover {...overlay.panel} label="Photo details">
+            <strong>Lake Tahoe</strong>
+            <p>June 12, 2026 · 4.2 MB</p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              Favorite
+              <Switch label="Favorite" checked={active} onChange={toggle} />
+            </div>
+          </Popover>
+        </>
+      )
+    case 'alert':
+      return (
+        <>
+          {active ? (
+            <Button onClick={hide}>Restore photo</Button>
+          ) : (
+            <Button {...overlay.trigger}>Remove photo</Button>
+          )}
+          <Alert
+            {...overlay.panel}
+            label="Remove photo?"
+            message="The original stays in your library."
+            actions={[{ label: 'Remove', destructive: true, onPress: () => toggle(true) }]}
+          />
+        </>
+      )
     case 'action-sheet':
       return (
         <>
-          <Button variant="prominent" onClick={() => toggle(true)}>
+          <Button variant="prominent" {...overlay.trigger}>
             {text || 'Photo actions'}
           </Button>
           <ActionSheet
-            open={active}
-            onClose={hide}
+            {...overlay.panel}
             label="Photo actions"
             actions={[
               { label: 'Favorite', onPress: () => type('Favorited') },
@@ -238,11 +291,19 @@ function Control({ id }: { id: Id }) {
       const Panel = id === 'sheet' ? Sheet : Dialog
       return (
         <>
-          <Button onClick={() => toggle(true)}>Open {id}</Button>
-          <Panel open={active} label="Quick preview" onClose={hide}>
+          <Button {...overlay.trigger}>Open {id}</Button>
+          <Panel {...overlay.panel} label="Quick preview">
             <h2>Quick preview</h2>
-            <p>Press Escape or use the close button to dismiss this {id}.</p>
-            <Button onClick={hide}>Done</Button>
+            <TextField
+              aria-label="Photo title"
+              placeholder="Lake Tahoe"
+              value={text}
+              onChange={(e) => type(e.target.value)}
+            />
+            <p>June 12, 2026 · 4.2 MB</p>
+            <Button variant="prominent" onClick={overlay.close}>
+              Done
+            </Button>
           </Panel>
         </>
       )

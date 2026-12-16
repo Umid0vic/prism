@@ -11,6 +11,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
 import {
   Aperture,
+  Layers,
   Columns2,
   SlidersHorizontal,
   Timer as Clock,
@@ -29,6 +30,7 @@ import {
   useInvalidateGlass,
   type Optics,
 } from '@prism-glass/native'
+import { Panels } from './Panels'
 import { Timer, useTimer } from './Timer'
 import { Actions, Controls } from './Examples'
 import { Compare, OpticsPanel, scenes, Study } from './OpticsPanel'
@@ -38,6 +40,7 @@ const tabs = [
   { value: 'Timer', label: 'Timer', icon: <Clock color="white" /> },
   { value: 'Controls', label: 'Controls', icon: <ListChecks color="white" /> },
   { value: 'Actions', label: 'Actions', icon: <LayoutGrid color="white" /> },
+  { value: 'Panels', label: 'Panels', icon: <Layers color="white" /> },
   { value: 'Lens', label: 'Lens study', icon: <Aperture color="white" /> },
 ] as const
 type Tab = (typeof tabs)[number]['value']
@@ -137,6 +140,8 @@ function Demo({
             <Controls notify={notify} />
           ) : tab === 'Actions' ? (
             <Actions notify={notify} />
+          ) : tab === 'Panels' ? (
+            <Panels />
           ) : (
             <Study />
           )}

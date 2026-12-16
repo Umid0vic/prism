@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import CanvasKitInit from 'canvaskit-wasm'
 import {
   cover,
+  panelFrame,
   defaults,
   materialOptics,
   optics,
@@ -246,4 +247,25 @@ test('liquid outlines stretch, reverse and form one capsule at rest across frame
     }
     assert.deepEqual(liquidShape(head.position, tail.position, 82, 44), liquidShape(0, 0, 82, 44))
   }
+})
+
+test('panels stay inside the viewport and return to the source rect', () => {
+  const view = { x: 12, y: 42, width: 350, height: 510 }
+  const size = { width: 240, height: 180 }
+  for (const kind of ['menu', 'popover', 'alert', 'actions', 'sheet', 'dialog']) {
+    for (const x of [12, 152, 302])
+      for (const y of [42, 220, 508]) {
+        const source = { x, y, width: 60, height: 44 }
+        const frame = panelFrame(kind, view, size, source)
+        assert.ok(frame.x >= 12 && frame.y >= 42 && frame.x + 240 <= 362 && frame.y + 180 <= 552)
+        assert.equal(frame.x + 120 + frame.dx, x + 30)
+        assert.equal(frame.y + 90 + frame.dy, y + 22)
+        if (kind === 'popover' || kind === 'actions') {
+          if (y === 42) assert.equal(frame.pointer, 'top')
+          if (y === 508) assert.equal(frame.pointer, 'bottom')
+        }
+        if (kind === 'menu') assert.equal(frame.pointer, undefined)
+      }
+  }
+  assert.equal(panelFrame('actions', view, size).y, 372)
 })
