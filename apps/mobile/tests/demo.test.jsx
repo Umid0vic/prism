@@ -1,7 +1,7 @@
 import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import App from '../src/App'
-import { Card, Progress, Sheet, SegmentedControl } from '@prism-glass/native'
+import { Card, Progress, Sheet, Dialog, SegmentedControl } from '@prism-glass/native'
 import { Text, Platform, StyleSheet } from 'react-native'
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
 
@@ -276,4 +276,22 @@ test('expandable sheet supports accessible actions and confirmation', async () =
   expect(confirm).toHaveBeenCalledTimes(1)
   fireEvent.press(screen.getByLabelText('Close'))
   expect(close).toHaveBeenCalledTimes(1)
+})
+
+test('form has a static title, separate confirmation and accessible dismissal', () => {
+  const close = jest.fn(),
+    confirm = jest.fn()
+  render(
+    <Dialog open form label="Photo details" onClose={close} onConfirm={confirm}>
+      <Text>Photo 1</Text>
+    </Dialog>,
+  )
+  const title = screen.getByRole('header', { name: 'Photo details' })
+  expect(screen.queryByLabelText('Expand sheet')).toBeNull()
+  fireEvent.press(screen.getByRole('button', { name: 'Done' }))
+  expect(confirm).toHaveBeenCalledTimes(1)
+  expect(close).not.toHaveBeenCalled()
+  fireEvent(title, 'accessibilityEscape')
+  fireEvent.press(screen.getByLabelText('Close'))
+  expect(close).toHaveBeenCalledTimes(2)
 })

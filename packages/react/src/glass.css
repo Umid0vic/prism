@@ -1096,7 +1096,7 @@ button.pg-list:focus-visible {
   display: none;
 }
 
-.pg-dialog[data-expandable] {
+.pg-dialog:is([data-expandable], [data-form]) {
   --pg-safe-top: env(safe-area-inset-top, 0px);
   --pg-safe-left: env(safe-area-inset-left, 0px);
   --pg-safe-right: env(safe-area-inset-right, 0px);
@@ -1106,12 +1106,12 @@ button.pg-list:focus-visible {
   max-width: none;
   box-shadow: 0 10px 32px #0003;
 }
-.pg-dialog[data-expandable] > .pg {
+.pg-dialog:is([data-expandable], [data-form]) > .pg {
   height: 100%;
   padding: 0;
   --pg-tint: rgb(28 28 30 / var(--pg-opacity));
 }
-.pg-dialog[data-expandable] .pg-panel-body {
+.pg-dialog:is([data-expandable], [data-form]) .pg-panel-body {
   flex: 1;
   padding: 30px 16px max(20px, env(safe-area-inset-bottom));
   user-select: none;
@@ -1161,8 +1161,8 @@ button.pg-list:focus-visible {
   left: calc(50% - 29px);
   background: #ffffff59;
 }
-.pg-dialog[data-expandable],
-.pg-dialog[data-expandable] > .pg {
+.pg-dialog:is([data-expandable], [data-form]),
+.pg-dialog:is([data-expandable], [data-form]) > .pg {
   border-bottom-left-radius: var(--pg-radius) !important;
   border-bottom-right-radius: var(--pg-radius) !important;
 }
@@ -1173,4 +1173,65 @@ button.pg-list:focus-visible {
 }
 .pg-dialog[data-opaque] > .pg > canvas {
   display: none;
+}
+
+.pg-dialog[data-form] {
+  border-radius: 36px;
+  transition: none;
+  color-scheme: light dark;
+  overflow: hidden;
+}
+.pg-dialog[data-form]::backdrop {
+  background: rgb(0 0 0 / calc(0.18 * var(--pg-reveal, 1)));
+  backdrop-filter: none;
+}
+.pg-dialog[data-form] > .pg {
+  background: light-dark(#f2f2f7, #1c1c1e);
+  color: light-dark(#111, white);
+  box-shadow: none;
+}
+.pg-dialog[data-form] > .pg::before {
+  content: none;
+}
+.pg-dialog[data-form] .pg-form-title {
+  display: block;
+  letter-spacing: normal;
+  margin: 0;
+  text-align: center;
+  font:
+    600 17px/74px system-ui,
+    sans-serif;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.pg-dialog[data-form] .pg-sheet-header button:first-child {
+  color: inherit;
+  background: light-dark(#ffffff88, #ffffff24);
+  box-shadow:
+    0 1px 5px #0001,
+    inset 0 0 0 1px #8883;
+}
+.pg-dialog[data-form] :focus-visible {
+  outline-color: light-dark(#005ac4, #a6d9ff);
+}
+.pg-dialog[data-form] .pg-field {
+  color: inherit;
+  caret-color: light-dark(#007aff, #a6d9ff);
+  background: light-dark(#0001, #fff1);
+  user-select: text;
+}
+.pg-dialog[data-form] .pg-field::placeholder {
+  color: light-dark(#626269, #ccc);
+}
+.pg-dialog[data-form] .pg-switch[aria-checked='false'] {
+  background: light-dark(#c6c6cb, #ffffff42);
+}
+@media (max-height: 500px) {
+  .pg-dialog[data-form] .pg-panel-body {
+    padding-top: 12px;
+  }
 }

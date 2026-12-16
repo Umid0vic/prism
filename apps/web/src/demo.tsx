@@ -65,6 +65,54 @@ export const showcase = {
   magnification: 0.13,
   adaptive: true,
 }
+function PhotoDialog() {
+  const overlay = useOverlay()
+  const [photo, save] = useState({ title: 'Lake Tahoe', favorite: false })
+  const [draft, change] = useState(photo)
+  return (
+    <>
+      <Button
+        {...overlay.trigger}
+        onClick={() => {
+          change(photo)
+          overlay.trigger.onClick()
+        }}
+      >
+        Open dialog
+      </Button>
+      <Dialog
+        form
+        {...overlay.panel}
+        label="Photo details"
+        onConfirm={() => {
+          save(draft)
+          overlay.close()
+        }}
+      >
+        <div className="photo-details">
+          <TextField
+            aria-label="Photo title"
+            placeholder="Photo title"
+            value={draft.title}
+            onChange={(e) => change({ ...draft, title: e.target.value })}
+          />
+          <div>
+            Favorite
+            <Switch
+              label="Favorite"
+              checked={draft.favorite}
+              onChange={(favorite) => change({ ...draft, favorite })}
+            />
+          </div>
+          {Array.from({ length: 24 }, (_, i) => (
+            <div key={i}>Photo {i + 1}</div>
+          ))}
+        </div>
+      </Dialog>
+    </>
+  )
+}
+
 function Control({ id }: { id: Id }) {
   const overlay = useOverlay(id === 'menu' ? 'menu' : undefined)
   const [active, toggle] = useState(false),
@@ -351,26 +399,8 @@ function Control({ id }: { id: Id }) {
           </Sheet>
         </>
       )
-    case 'dialog': {
-      return (
-        <>
-          <Button {...overlay.trigger}>Open {id}</Button>
-          <Dialog {...overlay.panel} label="Quick preview">
-            <h2>Quick preview</h2>
-            <TextField
-              aria-label="Photo title"
-              placeholder="Lake Tahoe"
-              value={text}
-              onChange={(e) => type(e.target.value)}
-            />
-            <p>June 12, 2026 · 4.2 MB</p>
-            <Button variant="prominent" onClick={overlay.close}>
-              Done
-            </Button>
-          </Dialog>
-        </>
-      )
-    }
+    case 'dialog':
+      return <PhotoDialog />
     case 'toast':
       return active ? (
         <Toast onDismiss={hide}>

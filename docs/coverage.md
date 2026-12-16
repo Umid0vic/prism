@@ -1,6 +1,50 @@
-# Prism 1.8 reference checks
+# Prism 1.9 reference checks
 
-## Expandable sheets
+## Form dialogs
+
+The local SwiftUI reference uses a form sheet with an inline title, two actions and 26 rows.
+The Expo and web demos use the same title, field, switch and 24 photo labels.
+The demos keep a draft until the user selects Done.
+
+The iOS 27 simulator used a 402 × 874 point screen.
+The test measured the top edge at the center of each dark form in screenshots at 3× scale.
+
+| Position | SwiftUI | Expo Go |
+| --- | ---: | ---: |
+| At rest | 62 pt | 62 pt |
+| During a 170 pt pull | 222 pt | 222 pt |
+| After release | 62 pt | 62 pt |
+| Center of Close at rest | 100 pt | 99 pt |
+
+Both forms returned after a two second hold. A 580 point drag on the title closed both forms after a list scroll.
+Both apps accepted text and kept the header in view after rotation.
+The simulator reported a keyboard, but the screenshots show no software keyboard.
+
+The dark forms use the same center color, `#1c1c1e`.
+The SwiftUI header reveals blurred text from the list. The Prism header hides that text.
+In portrait, the Expo Go tool button intercepted taps on Done.
+The test selected Done in landscape and opened the form again in portrait.
+The title kept the new value, Lake Tahoe Park.
+
+The browser checks cover keyboard focus, a shorter viewport, light and dark modes, touch scroll, cancellation and a second drag during the return.
+The web and Android forms use a 10 unit threshold for a touch from rest.
+The browser follows a mouse drag immediately.
+
+### Browser measurements
+
+One local Chromium run used a 402 × 874 viewport without safe area insets.
+A 170 pixel drag moved the form 160 pixels with touch and 170 pixels with the mouse.
+The top edge returned to 12 pixels.
+
+The script recorded 45 frames with callbacks for touch and 58 for the mouse.
+Both runs recorded zero WebGL draws and a 95th percentile of 0.1 ms for callbacks per frame.
+One second at rest had zero callbacks and zero draws.
+
+These times exclude input handlers outside the animation callbacks, later browser work, GPU time and display time.
+They do not give a frame rate on a device.
+Use `node scripts/interaction.mjs https://prism.osmans.app` for the live site.
+
+## Prism 1.8 expandable sheets
 
 The local SwiftUI editor uses medium and large detents and a zoom transition from the source button.
 On the iOS 27 simulator at 402 × 874 points, the medium sheet starts near y = 415.
@@ -166,7 +210,7 @@ The controls outside the panel group received a visual or source review. The 1.6
 | Popover | SwiftUI popover | Both widths are about 290 points. Prism uses a separate pointer and a close button. Compare the pointer seam. |
 | ActionSheet | SwiftUI confirmation dialog | The anchored panel is about 240 points wide. The original bottom layout remains available. Check a source near a side edge. |
 | Sheet | SwiftUI medium and large detents | The expandable sheet supports both heights. Compare the transition from dark to light and the scroll edge below the header. |
-| Dialog | SwiftUI form sheet | Prism keeps a central dialog. The phone reference expands a form to almost full height. |
+| Dialog | SwiftUI form sheet | The form uses the available phone height. Compare the scroll edge and the header actions at large text sizes. |
 | GlassScene | SwiftUI image background | Prism samples a registered image. The system can sample live content. |
 | Glass | Regular and clear system glass | Compare the local color and contrast of both materials on the horizon. |
 | Card | Rounded glass group | Check the corner profile and the distance between child controls and the edge. |

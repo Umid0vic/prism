@@ -1,12 +1,21 @@
-import { sheetGeometry, sheetMetrics, sheetTarget, spring, type Rect } from '@prism-glass/core'
+import {
+  formMetrics,
+  sheetGeometry,
+  sheetLift,
+  sheetMetrics,
+  sheetTarget,
+  spring,
+  type Rect,
+} from '@prism-glass/core'
 
-// Installed only while an expandable dialog is in the top layer.
+// Installed only while a sheet or form is in the top layer.
 export function installSheet(
   el: HTMLDialogElement,
   close: () => void,
+  form: boolean,
   repaint?: (node: HTMLElement) => void,
 ) {
-  const grip = el.querySelector<HTMLButtonElement>('.pg-grabber')!
+  const grip = el.querySelector<HTMLElement>(form ? '.pg-form-title' : '.pg-grabber')!
   const body = el.querySelector<HTMLElement>('.pg-panel-body')!
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   const events = new AbortController()
@@ -34,6 +43,10 @@ export function installSheet(
   let drag: Drag | null = null
 
   function paint(moving = false) {
+    if (form) {
+      el.style.setProperty('--pg-pull', -lift + 'px')
+      return
+    }
     const wasMoving = el.hasAttribute('data-resizing')
     el.toggleAttribute('data-resizing', moving)
     const box = sheetGeometry(metrics, lift)
@@ -56,8 +69,25 @@ export function installSheet(
       right = safe('right')
     center = view.x + (view.width + left - right) / 2
     bottom = view.y + view.height
-    const next = sheetMetrics(view.width - left - right, view.height, Math.max(12, safe('top')))
-    if (next.travel !== metrics.travel) {
+    const top = Math.max(12, safe('top'))
+    const next = form
+      ? formMetrics(view.width - left - right, view.height, top)
+      : sheetMetrics(view.width - left - right, view.height, top)
+    if (form) {
+      el.style.width = next.width + 'px'
+      el.style.height = next.large + 'px'
+      el.style.left = center - next.width / 2 + 'px'
+      el.style.top = bottom - next.inset - next.large + 'px'
+      el.style.setProperty('--pg-radius', next.inset ? '36px' : '0px')
+      const field = document.activeElement
+      if (field instanceof HTMLElement && body.contains(field)) {
+        const rect = field.getBoundingClientRect()
+        const bounds = body.getBoundingClientRect()
+        if (rect.bottom > bounds.bottom) body.scrollTop += rect.bottom - bounds.bottom
+        else if (rect.top < bounds.top) body.scrollTop += rect.top - bounds.top
+      }
+    }
+    if (next.travel !== metrics.travel || (form && next.large !== metrics.large)) {
       cancelAnimationFrame(frame)
       drag = null
       lift = target * next.travel
@@ -84,8 +114,10 @@ export function installSheet(
       return
     }
     target = next
-    grip.setAttribute('aria-expanded', String(!!target))
-    grip.setAttribute('aria-label', target ? 'Collapse sheet' : 'Expand sheet')
+    if (!form) {
+      grip.setAttribute('aria-expanded', String(!!target))
+      grip.setAttribute('aria-label', target ? 'Collapse sheet' : 'Expand sheet')
+    }
     velocity = Math.max(-1800, Math.min(1800, speed))
     last = performance.now()
     tick(last)
@@ -95,6 +127,7 @@ export function installSheet(
     blocked = false
     if (
       !(node instanceof Element) ||
+      (form && node.closest('input')) ||
       node.closest('input[type=range],textarea,select,[contenteditable=true]')
     )
       return
@@ -142,7 +175,7 @@ export function installSheet(
       velocity = ((d.prev - y) * 1000) / Math.max(8, now - d.time)
       d.prev = y
       d.time = now
-      lift = Math.min(metrics.travel, d.initial - dy)
+      lift = sheetLift(metrics, d.initial, dy, touch)
       paint(true)
     }
     return true
@@ -223,17 +256,19 @@ export function installSheet(
     },
     { ...options, capture: true },
   )
-  grip.addEventListener('click', () => settle(1 - target), options)
-  grip.addEventListener(
-    'keydown',
-    (e) => {
-      if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
-        e.preventDefault()
-        settle(Number(e.key === 'ArrowUp' || e.key === 'End'))
-      }
-    },
-    options,
-  )
+  if (!form) {
+    grip.addEventListener('click', () => settle(1 - target), options)
+    grip.addEventListener(
+      'keydown',
+      (e) => {
+        if (['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault()
+          settle(Number(e.key === 'ArrowUp' || e.key === 'End'))
+        }
+      },
+      options,
+    )
+  }
   return {
     layout,
     freeze() {

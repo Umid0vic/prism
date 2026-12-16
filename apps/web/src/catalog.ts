@@ -227,9 +227,17 @@ export const catalog = [
     'Dialog',
     'Overlays',
     'wave',
-    'Direct attention to a task in a centered modal.',
-    'Set open to false in onClose. Include a clear way to leave the dialog and test keyboard focus restoration.',
-    overlay,
+    'Open a centered dialog or a form that fills the phone below the status bar.',
+    'Edit the title or select Favorite. Select Done to save the changes. Select Close to discard them.',
+    [
+      ...overlay,
+      ['form', 'boolean', 'Use a form with a fixed header and a scroll area.'],
+      [
+        'onConfirm',
+        '() => void',
+        'Add a Done button to the form. Call close after you save the changes.',
+      ],
+    ],
   ),
   entry(
     'sheet',
@@ -398,4 +406,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.8.0'
+export const version = '1.9.0'

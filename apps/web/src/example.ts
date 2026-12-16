@@ -190,10 +190,13 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
       </Sheet>`
       break
     case 'dialog':
-      body = `<Button {...overlay.trigger}>Open ${id}</Button>
-      <${name} label="Quick preview" {...overlay.panel}>
-        <Button ${press}={overlay.close}>Done</Button>
-      </${name}>`
+      deps.add('TextField')
+      state = "const [title, rename] = useState('Lake Tahoe')"
+      body = `<Button {...overlay.trigger}>Open dialog</Button>
+      <Dialog form label="Photo details" {...overlay.panel} onConfirm={overlay.close}>
+        <TextField ${label}="Photo title" value={title}
+          ${native ? 'onChangeText={rename}' : 'onChange={e => rename(e.target.value)}'} />
+      </Dialog>`
       break
     case 'toast':
       deps.add('Button')

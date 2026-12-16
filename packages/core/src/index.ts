@@ -232,11 +232,33 @@ export function sheetMetrics(width: number, height: number, top: number) {
   const travel = Math.max(1, large - Math.max(170, height * 0.525))
   return { width: Math.min(550, width), large, travel, inset: Math.min(8, width / 24) }
 }
+// A form has one rest position. Keep the same lift and drag coordinates
+// as an expandable sheet, with zero travel between detents.
+export function formMetrics(width: number, height: number, top: number) {
+  const compact = width < 600 || (width < 960 && height < 500)
+  const large = Math.max(1, compact ? height - top : Math.min(620, height - 2 * top))
+  return {
+    width: compact ? width : Math.min(540, width - 48),
+    large,
+    travel: 0,
+    inset: compact ? 0 : (height - large) / 2,
+  }
+}
+
 export type SheetMetrics = ReturnType<typeof sheetMetrics>
+
+// The reference form moved 160 points during a 170-point pull. Reserve the
+// first 10 for touch recognition. A grab during a return starts at the face.
+export function sheetLift(metrics: SheetMetrics, start: number, dy: number, touch: boolean) {
+  'worklet'
+  const slop = touch && !metrics.travel && !start ? 10 : 0
+  return Math.min(metrics.travel, start - dy + slop)
+}
 
 export function sheetGeometry(metrics: SheetMetrics, lift: number) {
   'worklet'
   const { width, large, travel, inset } = metrics
+  if (!travel) return { width, height: large, bottom: inset + lift, opacity: 1 }
   const rise = Math.min(travel, Math.max(0, lift))
   const fraction = rise / travel
   const margin = inset * (1 - fraction)
@@ -253,6 +275,7 @@ export function sheetGeometry(metrics: SheetMetrics, lift: number) {
 export function sheetTarget(lift: number, velocity: number, metrics: SheetMetrics) {
   'worklet'
   const projected = lift + Math.min(180, Math.max(-180, velocity * 0.16))
+  if (!metrics.travel) return lift < -12 && projected <= -Math.min(300, metrics.large * 0.4) ? -1 : 0
   const threshold = Math.min(96, (metrics.large - metrics.travel) * 0.3)
   if (lift < -12 && projected <= -threshold) return -1
   return projected >= metrics.travel / 2 ? 1 : 0

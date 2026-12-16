@@ -1,3 +1,4 @@
+import { LightForm } from './sheet.js'
 import { Group, Grouped, ButtonFace } from './group.js'
 import {
   Children,
@@ -177,12 +178,20 @@ export function IconButton(props: ButtonProps & { accessibilityLabel: string }) 
 
 export function TextField({ style, onFocus, onBlur, ...props }: TextInputProps) {
   const [focused, focus] = useState(false)
+  const light = useContext(LightForm)
   return (
     <TextInput
-      placeholderTextColor="#ffffffb8"
+      placeholderTextColor={light ? '#626269' : '#ffffffb8'}
       selectionColor="#80caff"
       {...props}
-      style={[s.text, s.field, focused && s.focus, props.editable === false && { opacity: 0.5 }, style]}
+      style={[
+        s.text,
+        s.field,
+        light && { color: '#111', backgroundColor: '#00000008' },
+        focused && s.focus,
+        props.editable === false && { opacity: 0.5 },
+        style,
+      ]}
       onFocus={(e) => {
         focus(true)
         onFocus?.(e)
@@ -354,12 +363,15 @@ export function ListRow({
   onPress?: () => void
   disabled?: boolean
 }) {
+  const light = useContext(LightForm)
   const content = (
     <>
       {leading}
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={[s.text, { fontWeight: '500' }]}>{title}</Text>
-        {subtitle && <Text style={[s.small, { opacity: 0.78 }]}>{subtitle}</Text>}
+        <Text style={[s.text, { fontWeight: '500' }, light && { color: '#111' }]}>{title}</Text>
+        {subtitle && (
+          <Text style={[s.small, { opacity: 0.78 }, light && { color: '#111' }]}>{subtitle}</Text>
+        )}
       </View>
       {trailing ?? (onPress && <Text style={s.symbol}>{I18nManager.isRTL ? '‹' : '›'}</Text>)}
     </>

@@ -4,8 +4,10 @@ import CanvasKitInit from 'canvaskit-wasm'
 import {
   cover,
   panelFrame,
+  formMetrics,
   sheetMetrics,
   sheetGeometry,
+  sheetLift,
   sheetTarget,
   defaults,
   materialOptics,
@@ -350,4 +352,22 @@ test('sheet geometry tracks the finger and flicks cannot skip medium', () => {
   assert.equal(sheetTarget(-100, 0, metrics), -1)
   assert.equal(sheetTarget(-45, 0, metrics), 0)
   assert.equal(sheetTarget(1, -5000, metrics), 0)
+})
+
+test('form tracks a pull without a medium stop and centers on wide screens', () => {
+  const phone = formMetrics(402, 874, 63)
+  assert.equal(sheetLift(phone, 0, 170, true), -160)
+  assert.equal(sheetLift(phone, 0, 170, false), -170)
+  assert.equal(sheetLift(phone, -60, 170, true), -230)
+  assert.deepEqual(sheetGeometry(phone, -170), { width: 402, height: 811, bottom: -170, opacity: 1 })
+  assert.equal(sheetTarget(-170, 0, phone), 0)
+  assert.equal(sheetTarget(-580, 0, phone), -1)
+  assert.equal(sheetTarget(-170, -950, phone), -1)
+  assert.equal(sheetTarget(-310, 950, phone), 0)
+  assert.deepEqual(sheetGeometry(formMetrics(1280, 800, 12), 0), {
+    width: 540,
+    height: 620,
+    bottom: 90,
+    opacity: 1,
+  })
 })

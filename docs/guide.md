@@ -228,6 +228,50 @@ An image scene supplies the native panel texture. Without that texture, Prism us
 See the [component review](coverage.md) for measurements and limits.
 Open [Menu](https://prism.osmans.app/docs/menu), [Popover](https://prism.osmans.app/docs/popover), or [Alert](https://prism.osmans.app/docs/alert) for complete examples.
 
+### Form dialogs
+
+Use `form` on a `Dialog` to keep the title and actions above a long form.
+Without this option, the dialog keeps its original size and position.
+
+The form fills the available width on a phone. It stays in the center on larger screens.
+On iOS, the system controls the form size, corners, and swipe gesture.
+On Android and the web, the form uses the sheet gesture with one stop.
+
+Pass `onConfirm` to add Done. The callback controls when the form closes.
+Use a draft for changes that the user can discard.
+This example uses React on the web.
+
+```tsx
+const editor = useOverlay()
+const [title, save] = useState('Lake Tahoe')
+const [draft, change] = useState(title)
+
+return (
+  <>
+    <Button {...editor.trigger} onClick={() => {
+      change(title)
+      editor.trigger.onClick()
+    }}>Edit title</Button>
+    <Dialog {...editor.panel} form label="Photo details" onConfirm={() => {
+      save(draft)
+      editor.close()
+    }}>
+      <TextField aria-label="Photo title" value={draft}
+        onChange={event => change(event.target.value)} />
+    </Dialog>
+  </>
+)
+```
+
+For React Native, replace each `onClick` with `onPress`.
+Use `accessibilityLabel` and `onChangeText={change}` on the field.
+Give custom content enough contrast in both light and dark modes.
+
+Open the [dialog example](https://prism.osmans.app/docs/dialog) or select **Panels** in Expo.
+Select **Open dialog**. Change the title. Select **Done**.
+Open the form again to check the title.
+To discard a change, select **Close** or drag the title down.
+
 ### Expandable sheets
 
 Use `expandable` to open a sheet at medium height. The same code works on both platforms.

@@ -1,4 +1,4 @@
-import { ExpandableSheet } from './sheet.js'
+import { ExpandableSheet, SystemForm } from './sheet.js'
 import { useEffect, useRef, useState, type RefObject, type ReactNode } from 'react'
 import {
   Animated,
@@ -263,7 +263,12 @@ export function Sheet(props: SheetProps) {
   if (props.expandable) return <ExpandableSheet {...props} />
   return <Overlay {...props} kind="sheet" />
 }
-export function Dialog(props: OverlayProps) {
+export type DialogProps = OverlayProps & { form?: boolean; onConfirm?: () => void }
+export function Dialog(props: DialogProps) {
+  if (props.form) {
+    if (Platform.OS === 'ios') return <SystemForm {...props} />
+    return <ExpandableSheet {...props} anchorRef={undefined} />
+  }
   return <Overlay {...props} kind="dialog" />
 }
 export function Popover(props: OverlayProps) {

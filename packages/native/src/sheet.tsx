@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Modal,
@@ -8,6 +8,7 @@ import {
   Text,
   View,
   useWindowDimensions,
+  useColorScheme,
 } from 'react-native'
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler'
 import Animated, {
@@ -20,11 +21,42 @@ import Animated, {
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { sheetGeometry, sheetMetrics, sheetTarget, type Rect } from '@prism-glass/core'
-import type { SheetProps } from './overlay.js'
+import {
+  formMetrics,
+  sheetGeometry,
+  sheetLift,
+  sheetMetrics,
+  sheetTarget,
+  type Rect,
+} from '@prism-glass/core'
+import type { DialogProps, SheetProps } from './overlay.js'
 import { InsideSurface, SheetBackdrop, useReducedMotion } from './surface.js'
 
-export function ExpandableSheet(props: SheetProps) {
+type Props = SheetProps & DialogProps
+export const LightForm = createContext(false)
+
+// UIKit owns presentation, rotation, interactive dismissal and the scroll handoff.
+export function SystemForm(props: DialogProps) {
+  const reduced = useReducedMotion()
+  return (
+    <Modal
+      visible={props.open}
+      presentationStyle="formSheet"
+      allowSwipeDismissal
+      animationType={reduced ? 'none' : 'slide'}
+      onRequestClose={props.onClose}
+      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape']}
+    >
+      <SafeAreaProvider>
+        <InsideSurface.Provider value={true}>
+          <Contents {...props} />
+        </InsideSurface.Provider>
+      </SafeAreaProvider>
+    </Modal>
+  )
+}
+
+export function ExpandableSheet(props: Props) {
   const [present, keep] = useState(props.open)
   useEffect(() => {
     if (props.open) keep(true)
@@ -48,13 +80,14 @@ export function ExpandableSheet(props: SheetProps) {
 
 function Panel({
   open,
+  form,
   label,
   children,
   onClose,
   onConfirm,
   anchorRef,
   keep,
-}: SheetProps & { keep: (value: boolean) => void }) {
+}: Props & { keep: (value: boolean) => void }) {
   const window = useWindowDimensions()
   const safe = useSafeAreaInsets()
   const reduced = useReducedMotion()
@@ -71,7 +104,11 @@ function Panel({
   }, [anchorRef, window.width, window.height])
 
   const { width, height } = area
-  const metrics = sheetMetrics(width - safe.left - safe.right, height, Math.max(12, safe.top))
+  const metrics = (form ? formMetrics : sheetMetrics)(
+    width - safe.left - safe.right,
+    height,
+    Math.max(12, safe.top),
+  )
   const center = (width + safe.left - safe.right) / 2
   const progress = useSharedValue(0)
   const lift = useSharedValue(0)
@@ -86,11 +123,15 @@ function Panel({
       if (!open) keep(false)
       return
     }
-    progress.value = withSpring(Number(open), { stiffness: 520, damping: 35, mass: 1 }, (finished) => {
-      if (finished && !open) scheduleOnRN(keep, false)
-    })
+    progress.value = withSpring(
+      Number(open),
+      { stiffness: 520, damping: form ? 45 : 35, mass: 1 },
+      (finished) => {
+        if (finished && !open) scheduleOnRN(keep, false)
+      },
+    )
     return () => cancelAnimation(progress)
-  }, [open, ready, progress, reduced, keep, lift])
+  }, [open, ready, progress, reduced, keep, lift, form])
   useEffect(() => {
     lift.value = target.value * metrics.travel
   }, [metrics.travel, target, lift, reduced])
@@ -134,7 +175,7 @@ function Panel({
         x: touch.absoluteX,
         y: touch.absoluteY,
         lift: lift.value,
-        body: touch.y > 70,
+        body: touch.y > (form ? 74 : 70),
         scroll: scrollY.value > 0.5,
       }
     })
@@ -158,7 +199,7 @@ function Panel({
       dragging.value = true
     })
     .onUpdate((e) => {
-      lift.value = Math.min(metrics.travel, start.value.lift + start.value.y - e.absoluteY)
+      lift.value = sheetLift(metrics, start.value.lift, e.absoluteY - start.value.y, true)
     })
     .onFinalize((e, success) => {
       if (!dragging.value) return
@@ -168,7 +209,7 @@ function Panel({
       if (next < 0) scheduleOnRN(onClose)
       else settle(next, velocity)
     })
-  const geometry = useDerivedValue(() => sheetGeometry(metrics, lift.value))
+  const geometry = useDerivedValue(() => sheetGeometry(metrics, form ? 0 : lift.value))
   const bounds = useDerivedValue(() => {
     const box = geometry.value
     return {
@@ -184,8 +225,10 @@ function Panel({
     const b = bounds.value,
       rest = 1 - progress.value
     const dx = source ? source.x + source.width / 2 - center : 0
-    const dy = source ? source.y + source.height / 2 - b.y - b.height / 2 : b.height + 48
-    const radius = 36 * (1 - geometry.value.opacity)
+    const dy = source
+      ? source.y + source.height / 2 - b.y - b.height / 2
+      : b.height + (form ? metrics.inset : 0) + 48
+    const radius = form && metrics.inset ? 36 : 36 * (1 - geometry.value.opacity)
     return {
       borderBottomLeftRadius: radius,
       borderBottomRightRadius: radius,
@@ -196,7 +239,7 @@ function Panel({
       opacity: Math.min(1, progress.value * 4),
       transform: [
         { translateX: dx * rest },
-        { translateY: dy * rest },
+        { translateY: dy * rest - (form ? lift.value : 0) },
         { scaleX: source ? 1 + (source.width / b.width - 1) * rest : 1 },
         { scaleY: source ? 1 + (source.height / b.height - 1) * rest : 1 },
       ],
@@ -224,78 +267,21 @@ function Panel({
           accessibilityViewIsModal
           onAccessibilityEscape={onClose}
         >
-          <InsideSurface.Provider value={false}>
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <SheetBackdrop bounds={sample} width={metrics.width} height={metrics.large} />
-              <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#1c1c1e' }, tint]} />
-            </View>
-          </InsideSurface.Provider>
-          <InsideSurface.Provider value={true}>
-            <Animated.View style={[styles.fill, reveal]}>
-              <View style={styles.header}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Close"
-                  onPress={onClose}
-                  style={styles.control}
-                >
-                  <Text style={styles.glyph}>×</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.handle}
-                  accessibilityRole="button"
-                  accessibilityLabel={large ? 'Collapse sheet' : 'Expand sheet'}
-                  accessibilityState={{ expanded: large }}
-                  onPress={() => settle(large ? 0 : 1)}
-                  accessibilityActions={[
-                    { name: 'increment', label: 'Expand' },
-                    { name: 'decrement', label: 'Collapse' },
-                    { name: 'escape', label: 'Close' },
-                  ]}
-                  onAccessibilityAction={({ nativeEvent: { actionName } }) => {
-                    if (actionName === 'escape') onClose()
-                    else if (actionName === 'increment' || actionName === 'decrement')
-                      settle(actionName === 'increment' ? 1 : 0)
-                  }}
-                >
-                  <View style={styles.grip} />
-                  <Text style={styles.title} numberOfLines={1}>
-                    {label}
-                  </Text>
-                </Pressable>
-                {onConfirm ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Done"
-                    onPress={onConfirm}
-                    style={[styles.control, { backgroundColor: '#007aff' }]}
-                  >
-                    <Text style={styles.glyph}>✓</Text>
-                  </Pressable>
-                ) : (
-                  <View style={{ width: 44 }} />
-                )}
+          {!form && (
+            <InsideSurface.Provider value={false}>
+              <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+                <SheetBackdrop bounds={sample} width={metrics.width} height={metrics.large} />
+                <Animated.View
+                  style={[StyleSheet.absoluteFill, { backgroundColor: '#1c1c1e' }, tint]}
+                />
               </View>
-              <GestureDetector gesture={scroll}>
-                <Animated.ScrollView
-                  style={styles.fill}
-                  onScroll={onScroll}
-                  scrollEventThrottle={16}
-                  bounces={false}
-                  overScrollMode="never"
-                  accessibilityLabel={label}
-                  keyboardShouldPersistTaps="handled"
-                  keyboardDismissMode="on-drag"
-                  contentContainerStyle={{
-                    paddingHorizontal: 16,
-                    paddingTop: 30,
-                    paddingBottom: Math.max(20, safe.bottom),
-                    gap: 10,
-                  }}
-                >
-                  {children}
-                </Animated.ScrollView>
-              </GestureDetector>
+            </InsideSurface.Provider>
+          )}
+          <InsideSurface.Provider value={true}>
+            <Animated.View style={[styles.fill, !form && reveal]}>
+              <Contents
+                {...{ form, label, onClose, onConfirm, scroll, onScroll, large, settle, children }}
+              />
             </Animated.View>
           </InsideSurface.Provider>
         </Animated.View>
@@ -303,8 +289,135 @@ function Panel({
     </View>
   )
 }
+function Contents({
+  form,
+  label,
+  onClose,
+  onConfirm,
+  children,
+  scroll,
+  onScroll,
+  large,
+  settle,
+}: Pick<Props, 'form' | 'label' | 'onClose' | 'onConfirm' | 'children'> & {
+  scroll?: ReturnType<typeof Gesture.Native>
+  onScroll?: ReturnType<typeof useAnimatedScrollHandler>
+  large?: boolean
+  settle?: (next: number) => void
+}) {
+  const safe = useSafeAreaInsets()
+  const { width, height } = useWindowDimensions()
+  const landscape = width > height && height < 500
+  const scheme = useColorScheme()
+  const light = form && scheme === 'light'
+  const list = (
+    <Animated.ScrollView
+      style={styles.fill}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      bounces={false}
+      overScrollMode="never"
+      accessibilityLabel={label}
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets={form && Platform.OS === 'ios'}
+      keyboardDismissMode={form && Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+      contentContainerStyle={{
+        paddingHorizontal: 16,
+        paddingTop: form && landscape ? 20 : 30,
+        paddingBottom: Math.max(20, safe.bottom),
+        gap: 10,
+      }}
+    >
+      {children}
+    </Animated.ScrollView>
+  )
+  return (
+    <LightForm.Provider value={!!light}>
+      <View
+        style={[
+          styles.fill,
+          form && {
+            backgroundColor: light ? '#f2f2f7' : '#1c1c1e',
+            ...(Platform.OS === 'ios' && {
+              paddingLeft: safe.left,
+              paddingRight: safe.right,
+              paddingTop: safe.top,
+            }),
+          },
+        ]}
+        accessibilityViewIsModal
+        onAccessibilityEscape={onClose}
+      >
+        <View style={[styles.header, form && { height: landscape ? 94 : 74 }]}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            onPress={onClose}
+            style={[styles.control, light && styles.lightControl]}
+          >
+            <Text style={[styles.glyph, light && styles.ink]}>×</Text>
+          </Pressable>
+          {form ? (
+            <Text
+              accessibilityRole="header"
+              numberOfLines={1}
+              style={[styles.title, styles.formTitle, light && styles.ink]}
+            >
+              {label}
+            </Text>
+          ) : (
+            <Pressable
+              style={styles.handle}
+              accessibilityRole="button"
+              accessibilityLabel={large ? 'Collapse sheet' : 'Expand sheet'}
+              accessibilityState={{ expanded: large }}
+              onPress={() => settle?.(large ? 0 : 1)}
+              accessibilityActions={[
+                { name: 'increment', label: 'Expand' },
+                { name: 'decrement', label: 'Collapse' },
+                { name: 'escape', label: 'Close' },
+              ]}
+              onAccessibilityAction={({ nativeEvent: { actionName } }) => {
+                if (actionName === 'escape') onClose()
+                else if (actionName === 'increment' || actionName === 'decrement')
+                  settle?.(actionName === 'increment' ? 1 : 0)
+              }}
+            >
+              <View style={styles.grip} />
+              <Text style={styles.title} numberOfLines={1}>
+                {label}
+              </Text>
+            </Pressable>
+          )}
+          {onConfirm ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+              onPress={onConfirm}
+              style={[styles.control, { backgroundColor: '#007aff' }]}
+            >
+              <Text style={styles.glyph}>✓</Text>
+            </Pressable>
+          ) : (
+            <View style={{ width: 44 }} />
+          )}
+        </View>
+
+        {scroll ? <GestureDetector gesture={scroll}>{list}</GestureDetector> : list}
+      </View>
+    </LightForm.Provider>
+  )
+}
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  formTitle: { flex: 1, textAlign: 'center' },
+  ink: { color: '#111' },
+  lightControl: {
+    backgroundColor: '#ffffffaa',
+    boxShadow: '0 1px 5px #0001',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#0002',
+  },
   panel: {
     position: 'absolute',
     overflow: 'hidden',

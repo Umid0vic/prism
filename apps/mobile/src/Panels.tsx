@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Text, View } from 'react-native'
+import { StyleSheet, Text, View, useColorScheme } from 'react-native'
 import { Heart, Bookmark, Star, X, Calendar, Image, Type } from 'lucide-react-native'
 import {
   ActionSheet,
@@ -31,6 +31,15 @@ export function Panels() {
   const [favorite, save] = useState(false)
   const [removed, remove] = useState(false)
   const [title, rename] = useState('Lake Tahoe')
+  const [draft, change] = useState({ title, favorite })
+  const light = useColorScheme() === 'light'
+  const ink = { color: light ? '#111' : 'white', fontSize: 17 }
+  const row = {
+    minHeight: 54,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderColor: light ? '#0003' : '#fff3',
+    justifyContent: 'center' as const,
+  }
   const editor = (
     <TextField
       accessibilityLabel="Photo title"
@@ -101,7 +110,15 @@ export function Panels() {
       )}
       <Button {...details.trigger}>Photo details</Button>
       <Button {...sheet.trigger}>Open sheet</Button>
-      <Button {...dialog.trigger}>Open dialog</Button>
+      <Button
+        {...dialog.trigger}
+        onPress={() => {
+          change({ title, favorite })
+          dialog.trigger.onPress()
+        }}
+      >
+        Open dialog
+      </Button>
       <Menu
         {...menu.panel}
         label="Sort photos"
@@ -154,12 +171,47 @@ export function Panels() {
           ))}
         </View>
       </Sheet>
-      <Dialog {...dialog.panel} label="Photo details">
-        {editor}
-        {toggle}
-        <Button variant="prominent" onPress={dialog.close}>
-          Done
-        </Button>
+      <Dialog
+        {...dialog.panel}
+        form
+        label="Photo details"
+        onConfirm={() => {
+          rename(draft.title)
+          save(draft.favorite)
+          dialog.close()
+        }}
+      >
+        <View
+          style={{
+            backgroundColor: light ? 'white' : '#2c2c2e',
+            paddingHorizontal: 16,
+            borderRadius: 24,
+          }}
+        >
+          <TextField
+            accessibilityLabel="Photo title"
+            placeholder="Photo title"
+            value={draft.title}
+            style={{ ...ink, backgroundColor: 'transparent', paddingHorizontal: 0, minHeight: 54 }}
+            onChangeText={(title) => change({ ...draft, title })}
+            returnKeyType="done"
+          />
+          <View style={[row, s.row]}>
+            <Text style={ink}>Favorite</Text>
+            <View>
+              <Switch
+                label="Favorite"
+                value={draft.favorite}
+                onChange={(favorite) => change({ ...draft, favorite })}
+              />
+            </View>
+          </View>
+          {Array.from({ length: 24 }, (_, i) => (
+            <View key={i} style={row}>
+              <Text style={ink}>{'Photo ' + (i + 1)}</Text>
+            </View>
+          ))}
+        </View>
       </Dialog>
     </View>
   )

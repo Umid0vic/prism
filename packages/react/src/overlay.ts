@@ -61,6 +61,7 @@ export function usePanel(
   onClose: () => void,
   repaint?: (node: HTMLElement) => void,
   expandable = false,
+  form = false,
 ) {
   const ref = useRef<HTMLDialogElement>(null)
   const close = useRef(onClose)
@@ -81,13 +82,16 @@ export function usePanel(
     if (kind === 'alert')
       el.querySelector<HTMLButtonElement>('.pg-cancel')?.focus({ preventScroll: true })
     const viewport = window.visualViewport
-    const sheet = expandable ? installSheet(el, () => close.current(), repaint) : null
+    const sheet = expandable || form ? installSheet(el, () => close.current(), form, repaint) : null
     function origin() {
       if (!el) return
-      const box = source?.isConnected ? source.getBoundingClientRect() : null
+      const box = !form && source?.isConnected ? source.getBoundingClientRect() : null
       const { offsetWidth: w, offsetHeight: h, offsetLeft: x, offsetTop: y } = el
       el.style.setProperty('--pg-dx', (box ? box.x + box.width / 2 - x - w / 2 : 0) + 'px')
-      el.style.setProperty('--pg-dy', (box ? box.y + box.height / 2 - y - h / 2 : h + 48) + 'px')
+      el.style.setProperty(
+        '--pg-dy',
+        (box ? box.y + box.height / 2 - y - h / 2 : form ? window.innerHeight - y + 48 : h + 48) + 'px',
+      )
       el.style.setProperty('--pg-sx', String(box ? box.width / w : 1))
       el.style.setProperty('--pg-sy', String(box ? box.height / h : 1))
     }
@@ -148,7 +152,7 @@ export function usePanel(
       if (restore && previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true })
     }
-  }, [mounted, kind, anchorRef, repaint, expandable])
+  }, [mounted, kind, anchorRef, repaint, expandable, form])
   useLayoutEffect(() => {
     const el = ref.current
     if (!mounted || !el) return
@@ -163,11 +167,16 @@ export function usePanel(
       last = time
       Object.assign(
         motion,
-        reduce.matches ? { position: target, velocity: 0 } : spring(motion, target, dt, 520, 33),
+        reduce.matches
+          ? { position: target, velocity: 0 }
+          : spring(motion, target, dt, 520, form ? 45 : 33),
       )
       const p = motion.position
       const done = Math.abs(target - p) < 0.002 && Math.abs(motion.velocity) < 0.08
-      el.style.setProperty('--pg-remaining', String(done ? 1 - target : 1 - Math.max(0, p)))
+      el.style.setProperty(
+        '--pg-remaining',
+        String(done ? 1 - target : 1 - (form ? clamp(p) : Math.max(0, p))),
+      )
       el.style.setProperty('--pg-reveal', String(clamp(p * 1.6 - 0.42)))
       el.style.opacity = String(clamp(p * 4))
       if (el.firstElementChild instanceof HTMLElement) repaint?.(el.firstElementChild)
@@ -176,7 +185,7 @@ export function usePanel(
     }
     step(last)
     return () => cancelAnimationFrame(frame)
-  }, [mounted, open, motion, repaint])
+  }, [mounted, open, motion, repaint, form])
   const distance = (e: PointerEvent) => Math.max(0, e.clientY - (drag.current?.start ?? e.clientY))
   const handle = {
     onPointerDown(e: PointerEvent) {
