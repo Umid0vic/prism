@@ -16,6 +16,7 @@ const choices: Prop[] = [
   ['value', 'T', 'Current selection.'],
   ['onChange', '(value: T) => void', 'Called when an enabled option is chosen.'],
   ['label', 'string', 'Accessible name of the group.'],
+  ['disabled', 'boolean', 'Disable all items.'],
 ]
 const overlay: Prop[] = [
   ['open', 'boolean', 'Controls visibility.'],
@@ -23,7 +24,13 @@ const overlay: Prop[] = [
   ['label', 'string', 'Accessible name for the panel.'],
   ['children', 'ReactNode', 'Panel contents.'],
 ]
+const material: Prop = [
+  'material',
+  'regular | clear',
+  'Clear glass reduces blur and disables adaptive contrast. Local optics take precedence.',
+]
 const surface: Prop[] = [
+  material,
   ['radius', 'number', 'Corner radius in logical pixels. Defaults to 24.'],
   ['optics', 'Partial<Optics>', 'Local overrides for the surrounding scene.'],
   ['mode', 'liquid | blur | solid', 'Liquid is the default. Native also supports system.'],
@@ -36,6 +43,12 @@ const surface: Prop[] = [
   ['tintColor', 'string', 'Native only. Color of the top coat.'],
 ]
 const action: Prop[] = [
+  material,
+  [
+    'variant',
+    'glass | prominent | plain | destructive',
+    'Use prominent for the primary action. The default is glass.',
+  ],
   ['children', 'ReactNode', 'The button label or icon.'],
   ['onClick / onPress', '() => void', 'Action handler for web or native.'],
   ['disabled', 'boolean', 'Disables activation and dims the button.'],
@@ -83,6 +96,7 @@ export const catalog = [
     'Keep the label independent of the current state. On the web, press Space to toggle.',
     [
       ...input,
+      ['accentColor', 'string', 'Track color when the switch is on.'],
       ['checked / value', 'boolean', 'The current setting for web or native.'],
       ['onChange', '(next: boolean) => void', 'Receives the requested state.'],
     ],
@@ -100,6 +114,7 @@ export const catalog = [
       ['onChange', '(next: number) => void', 'Runs during adjustment.'],
       ['min / max', 'number', 'Range limits. Defaults to 0 and 100.'],
       ['step', 'number', 'Distance between stops. Defaults to 1.'],
+      ['accentColor', 'string', 'Color of the active track.'],
     ],
   ),
   entry(
@@ -207,6 +222,90 @@ export const catalog = [
     [['children', 'string', 'A short status or count.']],
   ),
   entry(
+    'navigation-bar',
+    'Navigation bar',
+    'Navigation',
+    'dusk',
+    'Center the screen title between two sets of actions.',
+    'Place the bar inside the top safe area. Use a short title and give each icon a label.',
+    [
+      ['title', 'string', 'Screen title.'],
+      ['leading / trailing', 'ReactNode', 'An action or a toolbar at either end.'],
+    ],
+  ),
+  entry(
+    'toolbar',
+    'Toolbar',
+    'Actions',
+    'petal',
+    'Group related actions in a single glass capsule.',
+    'Use a toolbar for actions on this screen. Use a tab bar for destinations.',
+    [
+      ['label', 'string', 'Accessible name of the group.'],
+      ['children', 'ReactNode', 'Buttons or icon buttons.'],
+    ],
+  ),
+  entry(
+    'stepper',
+    'Stepper',
+    'Inputs',
+    'surf',
+    'Increase or decrease a value by one step.',
+    'Show the value next to the stepper. Use a slider for a large range.',
+    [
+      ...input,
+      ['value', 'number', 'Current value.'],
+      ['onChange', '(value: number) => void', 'Receives the next value.'],
+      ['min / max / step', 'number', 'The default range is 0 to 100 in steps of 1.'],
+    ],
+  ),
+  entry(
+    'search-field',
+    'Search field',
+    'Inputs',
+    'wave',
+    'Enter a query or clear it with one tap.',
+    'Filter the results in the parent component. Keep the label separate from the placeholder.',
+    [
+      ...input,
+      ['value', 'string', 'Query text.'],
+      ['onChange', '(text: string) => void', 'Receives the query on both platforms.'],
+      ['placeholder', 'string', 'Hint for the empty field.'],
+      ['clearLabel', 'string', 'Accessible name of the clear button.'],
+    ],
+  ),
+  entry(
+    'list-row',
+    'List row',
+    'Surfaces',
+    'alps',
+    'Combine a title, an optional description and an accessory in a card.',
+    'Give the row an action or put a control at the end. Keep interactive controls separate from a row with an action.',
+    [
+      ['title / subtitle', 'string', 'Title and optional second line.'],
+      ['leading / trailing', 'ReactNode', 'Optional content at each end.'],
+      ['onClick / onPress', '() => void', 'Optional row action.'],
+      ['disabled', 'boolean', 'Disable the row action.'],
+    ],
+  ),
+  entry(
+    'action-sheet',
+    'Action sheet',
+    'Overlays',
+    'bloom',
+    'Present a short list of actions at the bottom of the screen.',
+    'Use unique labels. The sheet requests dismissal before it calls the selected action.',
+    [
+      ...overlay.slice(0, 3),
+      [
+        'actions',
+        'Action[]',
+        'Each action has a label, an onPress callback and optional disabled and destructive flags.',
+      ],
+      ['cancelLabel', 'string', 'Text for the cancel button.'],
+    ],
+  ),
+  entry(
     'glass',
     'Glass',
     'Surfaces',
@@ -241,4 +340,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.2.0'
+export const version = '1.3.0'

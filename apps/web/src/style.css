@@ -625,3 +625,7 @@ h3 {
     height: 18px;
   }
 }
+.playground,
+.sheet-controls {
+  --pg-height: 22px;
+}

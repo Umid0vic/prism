@@ -1,5 +1,9 @@
 import { useCallback, useState } from 'react'
 import {
+  Layers,
+  Minus,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Star,
   Home,
@@ -15,6 +19,12 @@ import {
   Plus,
 } from 'lucide-react'
 import {
+  NavigationBar,
+  Toolbar,
+  ListRow,
+  SearchField,
+  Stepper,
+  ActionSheet,
   Button,
   IconButton,
   Switch,
@@ -50,6 +60,7 @@ function Control({ id }: { id: Id }) {
     [amount, adjust] = useState(65),
     [value, select] = useState('Week'),
     [text, type] = useState('')
+  const [guests, setGuests] = useState(2)
   const [page, go] = useState('Home')
   const hide = useCallback(() => toggle(false), [])
   const nav = [
@@ -58,6 +69,77 @@ function Control({ id }: { id: Id }) {
     { value: 'Profile', label: 'Profile', icon: <User /> },
   ]
   switch (id) {
+    case 'navigation-bar':
+      return (
+        <NavigationBar
+          title={active ? 'Kyoto' : 'Lake Tahoe'}
+          leading={
+            <IconButton aria-label="Previous place" onClick={() => toggle(!active)}>
+              <ChevronLeft />
+            </IconButton>
+          }
+          trailing={
+            <IconButton aria-label="Next place" onClick={() => toggle(!active)}>
+              <ChevronRight />
+            </IconButton>
+          }
+        />
+      )
+    case 'toolbar':
+      return (
+        <Toolbar label="Photo tools">
+          <IconButton aria-label="Zoom out" disabled={amount <= 25} onClick={() => adjust(amount - 10)}>
+            <Minus size={20} />
+          </IconButton>
+          <Button variant="plain" aria-label="Reset zoom" onClick={() => adjust(65)}>
+            {amount}%
+          </Button>
+          <IconButton aria-label="Zoom in" disabled={amount >= 125} onClick={() => adjust(amount + 10)}>
+            <Plus size={20} />
+          </IconButton>
+        </Toolbar>
+      )
+    case 'stepper':
+      return (
+        <div className="step-example">
+          <output aria-live="polite">
+            {guests} {guests === 1 ? 'guest' : 'guests'}
+          </output>
+          <Stepper label="guests" value={guests} onChange={setGuests} min={1} max={8} />
+        </div>
+      )
+    case 'search-field':
+      return (
+        <SearchField label="Search photos" placeholder="Search photos" value={text} onChange={type} />
+      )
+    case 'list-row':
+      return (
+        <Card className="place-example">
+          <ListRow
+            title="Favorites"
+            subtitle={active ? '12 photos' : 'Private album'}
+            leading={<Heart fill={active ? 'white' : 'none'} />}
+            onClick={() => toggle(!active)}
+          />
+        </Card>
+      )
+    case 'action-sheet':
+      return (
+        <>
+          <Button variant="prominent" onClick={() => toggle(true)}>
+            {text || 'Photo actions'}
+          </Button>
+          <ActionSheet
+            open={active}
+            onClose={hide}
+            label="Photo actions"
+            actions={[
+              { label: 'Favorite', onPress: () => type('Favorited') },
+              { label: 'Remove favorite', destructive: true, disabled: !text, onPress: () => type('') },
+            ]}
+          />
+        </>
+      )
     case 'button':
       return (
         <Button
@@ -102,12 +184,15 @@ function Control({ id }: { id: Id }) {
       )
     case 'card':
       return (
-        <Card className="forecast">
+        <Card className="forecast" material={active ? 'clear' : 'regular'}>
           <Sun size={33} />
           <div>
             <strong>22°</strong>
             <span>Lake Tahoe</span>
           </div>
+          <IconButton aria-label="Clear glass" aria-pressed={active} onClick={() => toggle(!active)}>
+            <Layers size={19} />
+          </IconButton>
         </Card>
       )
     case 'dock':

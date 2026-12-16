@@ -1,0 +1,31 @@
+import { StyleSheet } from 'react-native'
+export const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  content: { flexGrow: 1, justifyContent: 'center', paddingVertical: 16 },
+  column: { width: '100%', maxWidth: 460, alignSelf: 'center', gap: 20 },
+  card: { padding: 22, gap: 14 },
+  panel: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 20, gap: 10 },
+  heading: { fontSize: 21, fontWeight: '700', letterSpacing: -0.6, color: 'white' },
+  label: { color: 'white', fontSize: 15, fontWeight: '500' },
+  example: { alignItems: 'center', gap: 14, alignSelf: 'stretch' },
+  study: {
+    width: '100%',
+    height: 266,
+    flex: 0,
+    borderRadius: 26,
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  thumb: {
+    height: 46,
+    flex: 1,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 2,
+    borderColor: 'transparent',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  toast: { position: 'absolute', bottom: 94, alignSelf: 'center', maxWidth: '90%' },
+})

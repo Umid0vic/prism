@@ -94,3 +94,44 @@ export function spring(
     ? { position: target, velocity: 0 }
     : { position, velocity }
 }
+
+export type Material = 'regular' | 'clear'
+export function materialOptics(base: Optics, material: Material = 'regular', custom?: Partial<Optics>) {
+  return optics({ ...base, ...(material === 'clear' && { blur: 1.5, adaptive: false }), ...custom })
+}
+
+export type ButtonVariant = 'glass' | 'prominent' | 'plain' | 'destructive'
+export interface RangeOptions {
+  min?: number
+  max?: number
+  step?: number
+}
+export interface Action {
+  label: string
+  onPress: () => void
+  destructive?: boolean
+  disabled?: boolean
+}
+
+/** Keep pointer, stepper, and accessibility increments on the same grid. */
+export function range(value: number, { min = 0, max = 100, step = 1 }: RangeOptions = {}) {
+  const span = Math.max(0, max - min)
+  const stride = Number.isFinite(step) && step > 0 ? step : 1
+  const last = Math.floor(span / stride + 1e-10)
+  const at = (index: number) => {
+    const next = min + clamp(Math.round(index), last) * stride
+    return Math.abs(next) < stride * 1e-12 ? 0 : Number(next.toPrecision(14))
+  }
+  const index = clamp(Math.round((value - min) / stride), last)
+  const current = at(index)
+  return {
+    min,
+    max: at(last),
+    step: stride,
+    current,
+    fraction: span ? clamp((current - min) / span) : 0,
+    previous: at(index - 1),
+    next: at(index + 1),
+    fromFraction: (fraction: number) => at((clamp(fraction) * span) / stride),
+  }
+}

@@ -8,7 +8,9 @@ import {
   useState,
   type RefObject,
 } from 'react'
-import { AccessibilityInfo, Image, Platform, StyleSheet, View, type ViewProps } from 'react-native'
+import { useReducedMotion, useSolid } from './motion.js'
+export { useReducedMotion } from './motion.js'
+import { Image, Platform, StyleSheet, View, type ViewProps } from 'react-native'
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect'
 import { BlurTargetView, BlurView } from 'expo-blur'
 import {
@@ -24,7 +26,17 @@ import {
   type SkImage,
   type SkRuntimeEffect,
 } from '@shopify/react-native-skia'
-import { cover, optics, uniforms, sksl, type Optics, type Rect, type Size } from '@prism-glass/core'
+import {
+  cover,
+  optics,
+  materialOptics,
+  type Material,
+  uniforms,
+  sksl,
+  type Optics,
+  type Rect,
+  type Size,
+} from '@prism-glass/core'
 
 type Scene = {
   root: RefObject<View | null>
@@ -89,12 +101,12 @@ export function GlassScene({
       >
         <BlurTargetView style={StyleSheet.absoluteFill} ref={target} pointerEvents="none">
           <Image
-            style={StyleSheet.absoluteFill}
+            style={{ width: '100%', height: '100%' }}
             resizeMode="cover"
             source={typeof source === 'string' ? { uri: source } : source}
           />
         </BlurTargetView>
-        {children}
+        <InsideSurface.Provider value={false}>{children}</InsideSurface.Provider>
       </View>
     </Context.Provider>
   )
@@ -105,37 +117,6 @@ export function useInvalidateGlass() {
   return useCallback(() => listeners?.forEach((fn) => fn()), [listeners])
 }
 
-export function useReducedMotion() {
-  const [reduced, set] = useState(false)
-  useEffect(() => {
-    let live = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((v) => {
-      if (live) set(v)
-    })
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', set)
-    return () => {
-      live = false
-      sub.remove()
-    }
-  }, [])
-  return reduced
-}
-function useSolid() {
-  const [solid, set] = useState(false)
-  useEffect(() => {
-    if (Platform.OS !== 'ios') return
-    let live = true
-    void AccessibilityInfo.isReduceTransparencyEnabled().then((v) => {
-      if (live) set(v)
-    })
-    const sub = AccessibilityInfo.addEventListener('reduceTransparencyChanged', set)
-    return () => {
-      live = false
-      sub.remove()
-    }
-  }, [])
-  return solid
-}
 let compiled: SkRuntimeEffect | null | undefined
 function effect() {
   if (compiled === undefined) {
@@ -150,6 +131,7 @@ function effect() {
 export type GlassProps = ViewProps & {
   optics?: Partial<Optics>
   radius?: number
+  material?: Material
   mode?: 'liquid' | 'system' | 'blur' | 'solid'
   /** Override the sampled top-left scene coordinate for A/B comparisons. */
   sampleAt?: readonly [number, number]
@@ -161,6 +143,7 @@ export function Glass({
   optics: custom,
   radius = 24,
   mode = 'liquid',
+  material = 'regular',
   children,
   style,
   onLayout,
@@ -173,7 +156,9 @@ export function Glass({
   blurTarget,
   ...rest
 }: GlassProps) {
+  const inside = useContext(InsideSurface)
   const scene = useContext(Context)
+  const nested = inside && mode === 'liquid'
   const ref = useRef<View>(null),
     frame = useRef(0)
   const [box, set] = useState<Rect | null>(null)
@@ -182,18 +167,30 @@ export function Glass({
     solid = useSolid() || mode === 'solid'
   const root = scene?.root,
     listeners = scene?.listeners
+  const needsBox = !nested && !solid && mode !== 'system' && !!scene?.image
   const measure = useCallback(() => {
-    if (!root || frame.current) return
+    if (!needsBox || !root || frame.current) return
     frame.current = requestAnimationFrame(() => {
       frame.current = 0
       root.current?.measureInWindow((left, top) => {
         ref.current?.measureInWindow((x, y, width, height) => {
-          if (width > 0 && height > 0) set({ x: x - left, y: y - top, width, height })
+          if (width > 0 && height > 0)
+            set((old) => {
+              const next = { x: x - left, y: y - top, width, height }
+              return old &&
+                old.x === next.x &&
+                old.y === next.y &&
+                old.width === width &&
+                old.height === height
+                ? old
+                : next
+            })
         })
       })
     })
-  }, [root])
+  }, [root, needsBox])
   useEffect(() => {
+    if (!needsBox) return
     listeners?.add(measure)
     measure()
     return () => {
@@ -201,8 +198,8 @@ export function Glass({
       cancelAnimationFrame(frame.current)
       frame.current = 0
     }
-  }, [listeners, measure, scene?.size])
-  const config = optics({ ...scene?.config, ...custom })
+  }, [listeners, measure, scene?.size, needsBox])
+  const config = materialOptics(scene?.config ?? optics(), material, custom)
   const image = scene?.image
   const fit = useMemo(
     () =>
@@ -212,8 +209,9 @@ export function Glass({
     [image, scene?.size],
   )
   const system = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable()
-  const shader = mode === 'liquid' && image ? effect() : null
+  const shader = !nested && !solid && mode === 'liquid' && image ? effect() : null
   function background() {
+    if (nested) return null
     if (solid) return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#26283c' }]} />
     if (image && box && fit && (mode === 'blur' || shader)) {
       const sample = sampleAt ? { ...box, x: sampleAt[0], y: sampleAt[1] } : box
@@ -261,7 +259,7 @@ export function Glass({
         <GlassView
           isInteractive={!reduced}
           style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
-          glassEffectStyle="regular"
+          glassEffectStyle={material}
           colorScheme="dark"
         />
       )
@@ -278,7 +276,8 @@ export function Glass({
       />
     )
   }
-  const rendered = !solid && ((shader && box && fit) || (system && mode !== 'blur' && !shader))
+  const rendered =
+    !nested && !solid && ((shader && box && fit) || (system && mode !== 'blur' && !shader))
   const generation = useRef(0)
   const point: NonNullable<ViewProps['onTouchMove']> = (e) => {
     if (!reduced && shader && box && ref.current) {
@@ -332,9 +331,16 @@ export function Glass({
             StyleSheet.absoluteFill,
             {
               backgroundColor:
-                tintColor ?? (rendered ? 'transparent' : mode === 'blur' ? '#ebedff26' : '#19153442'),
+                tintColor ??
+                (nested
+                  ? '#ffffff1a'
+                  : rendered
+                    ? 'transparent'
+                    : mode === 'blur'
+                      ? '#ebedff26'
+                      : '#19153442'),
               borderRadius: radius,
-              borderWidth: rendered ? 0 : 1,
+              borderWidth: rendered ? 0 : StyleSheet.hairlineWidth,
               borderColor: '#ffffff61',
             },
           ]}
@@ -345,5 +351,7 @@ export function Glass({
   )
 }
 export function Card(props: GlassProps) {
-  return <Glass {...props} />
+  return (
+    <Glass {...props} style={[{ boxShadow: '0 10px 24px -8px rgba(4,10,26,0.28)' }, props.style]} />
+  )
 }

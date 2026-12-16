@@ -28,6 +28,57 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
     return `<Glass style={{ padding: 20, width: 260 }}>\n        ${content}\n      </Glass>`
   }
   switch (id) {
+    case 'navigation-bar':
+      deps.add('IconButton')
+      state = "const [place, setPlace] = useState('Kyoto')"
+      body = `<NavigationBar title={place}
+        leading={<IconButton ${label}="First place" ${press}={() => setPlace('Kyoto')}>‹</IconButton>}
+        trailing={<IconButton ${label}="Last place" ${press}={() => setPlace('Tokyo')}>›</IconButton>} />`
+      break
+    case 'toolbar':
+      deps.add('IconButton')
+      deps.add('Button')
+      state = 'const [zoom, setZoom] = useState(100)'
+      body = `<Toolbar label="Zoom">
+        <IconButton ${label}="Zoom out" disabled={zoom <= 25}
+          ${press}={() => setZoom(zoom - 25)}>−</IconButton>
+        <Button variant="plain" ${press}={() => setZoom(100)}>{zoom + '%'}</Button>
+        <IconButton ${label}="Zoom in" disabled={zoom >= 200}
+          ${press}={() => setZoom(zoom + 25)}>+</IconButton>
+      </Toolbar>`
+      break
+    case 'stepper':
+      state = 'const [count, setCount] = useState(2)'
+      body = panel(`${wrap("{'Guests · ' + count}")}
+        <Stepper label="guests" min={1} max={8} value={count} onChange={setCount} />`)
+      break
+    case 'search-field':
+      state = "const [query, setQuery] = useState('')"
+      body = panel('<SearchField label="Search photos" value={query} onChange={setQuery} />')
+      break
+    case 'list-row':
+      deps.add('Card')
+      deps.add('Switch')
+      state = 'const [sound, setSound] = useState(true)'
+      body = `<Card style={{ width: 270 }}>
+        <ListRow title="Sound" trailing={
+          <Switch label="Sound" ${native ? 'value' : 'checked'}={sound} onChange={setSound} />
+        } />
+      </Card>`
+      break
+    case 'action-sheet':
+      deps.add('Button')
+      state = `const [open, setOpen] = useState(false)
+  const [saved, setSaved] = useState(false)`
+      body = `<Button variant="prominent" ${press}={() => setOpen(true)}>
+        {saved ? 'Saved' : 'Photo actions'}
+      </Button>
+      <ActionSheet label="Photo actions" open={open} onClose={() => setOpen(false)}
+        actions={[
+          { label: 'Save', onPress: () => setSaved(true) },
+          { label: 'Remove', destructive: true, disabled: !saved, onPress: () => setSaved(false) },
+        ]} />`
+      break
     case 'glass':
     case 'glass-scene':
       deps.add('Glass')
@@ -58,7 +109,7 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
       )
       break
     case 'card':
-      body = `<Card radius={24} style={{ padding: 24 }}>
+      body = `<Card material="regular" radius={24} style={{ padding: 24 }}>
         ${wrap('22° · Lake Tahoe')}
       </Card>`
       break

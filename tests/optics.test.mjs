@@ -1,7 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import CanvasKitInit from 'canvaskit-wasm'
-import { cover, defaults, optics, sksl, spring, uniforms } from '@prism-glass/core'
+import {
+  cover,
+  defaults,
+  materialOptics,
+  optics,
+  range,
+  sksl,
+  spring,
+  uniforms,
+} from '@prism-glass/core'
 
 test('cover crops the long edge and preserves aspect ratio', () => {
   assert.deepEqual(cover({ width: 200, height: 100 }, { width: 100, height: 100 }), {
@@ -192,4 +201,22 @@ test('Skia preserves a sharp horizon, folds it inside both ends and masks the co
     ),
   )
   for (const obj of [paint, surface, child, image, effect]) obj.delete()
+})
+
+test('steppers and slider gestures use the same bounds and fractional steps', () => {
+  const model = range(-0.1, { min: -0.3, max: 0.3, step: 0.1 })
+  assert.equal(model.previous, -0.2)
+  assert.equal(model.next, 0)
+  assert.equal(model.fromFraction(-1), -0.3)
+  assert.equal(model.fromFraction(0.5), 0)
+  assert.equal(model.fromFraction(2), 0.3)
+  assert.equal(range(20, { min: 3, max: 3 }).fraction, 0)
+  assert.equal(range(3, { min: 3, max: 3 }).next, 3)
+  assert.equal(range(10, { step: 0 }).next, 11)
+})
+test('clear glass keeps scene refraction and accepts local overrides', () => {
+  const scene = optics({ refraction: 0.45 })
+  assert.deepEqual(materialOptics(scene, 'regular'), scene)
+  assert.deepEqual(materialOptics(scene, 'clear'), { ...scene, blur: 1.5, adaptive: false })
+  assert.deepEqual(materialOptics(scene, 'clear', { blur: 0, adaptive: true }), { ...scene, blur: 0 })
 })

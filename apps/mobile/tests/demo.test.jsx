@@ -2,7 +2,7 @@ import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react-native'
 import App from '../src/App'
 import { Card, Progress, Sheet } from '@prism-glass/native'
-import { Text, Platform } from 'react-native'
+import { Text, Platform, StyleSheet } from 'react-native'
 import { isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect'
 
 // Jest has no native view manager or GPU. The actual SkSL program runs in
@@ -22,9 +22,20 @@ jest.mock('expo-glass-effect', () => ({
 jest.mock('expo-blur', () => ({ BlurView: 'BlurView', BlurTargetView: 'BlurTargetView' }))
 jest.mock('@react-native-community/slider', () => 'NativeSlider')
 
+function slide(label, value, min = 0, max = 100) {
+  const slider = screen.getByLabelText(label)
+  if (Platform.OS === 'ios') return fireEvent(slider, 'valueChange', value)
+  fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 236 } } })
+  fireEvent(slider, 'responderGrant', { nativeEvent: { pageX: 1, pageY: 1 } })
+  fireEvent(slider, 'responderRelease', {
+    nativeEvent: { locationX: 18 + (200 * (value - min)) / (max - min) },
+  })
+}
+
 test('optics and comparison stay interactive with no decoded texture', async () => {
   render(<App />)
-  fireEvent(screen.getByLabelText('Refraction'), 'valueChange', 44)
+  fireEvent.press(screen.getByLabelText('Optics'))
+  slide('Refraction', 44)
   expect(screen.getByText('44%')).toBeTruthy()
   fireEvent.press(screen.getByLabelText('Reset optics'))
   expect(screen.getByText('72%')).toBeTruthy()
@@ -75,14 +86,82 @@ test('system glass is gated on platform, availability and mode', () => {
 test('lens study keeps position and optical layers separate from the main demo', () => {
   render(<App />)
   fireEvent.press(screen.getByLabelText('Lens study'))
-  fireEvent(screen.getByLabelText('Lens position'), 'valueChange', 23)
-  expect(screen.getByLabelText('Horizon lens').props.style).toEqual(
-    expect.arrayContaining([expect.objectContaining({ top: 18 })]),
-  )
+  slide('Lens position', 23, -38, 38)
+  expect(StyleSheet.flatten(screen.getByLabelText('Horizon lens').props.style).top).toBe(18)
   fireEvent.press(screen.getByRole('tab', { name: 'Blur' }))
   expect(screen.getByRole('tab', { name: 'Blur' }).props.accessibilityState.selected).toBe(true)
   fireEvent.press(screen.getByRole('tab', { name: 'Glass' }))
   expect(screen.getByRole('tab', { name: 'Glass' }).props.accessibilityState.selected).toBe(true)
+  fireEvent.press(screen.getByLabelText('Optics'))
   fireEvent.press(screen.getByLabelText('Horizon'))
   expect(screen.getByLabelText('Horizon').props.accessibilityState.selected).toBe(true)
+})
+
+test('the timer keeps its duration and paused state across tabs', () => {
+  render(<App />)
+  fireEvent.press(screen.getByText('15 min'))
+  fireEvent.press(screen.getByText('Start'))
+  fireEvent.press(screen.getByText('Pause'))
+  fireEvent.press(screen.getByLabelText('Controls'))
+  fireEvent.press(screen.getByLabelText('Timer'))
+  expect(screen.getByText('15:00')).toBeTruthy()
+  fireEvent.press(screen.getByLabelText('Reset timer'))
+  expect(screen.getByText('Ready')).toBeTruthy()
+})
+
+test('places support search, clear, filter, modal actions and dismissal', () => {
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Actions'))
+  fireEvent.changeText(screen.getByLabelText('Search places'), 'Ky')
+  expect(screen.queryByText('Lake Tahoe')).toBeNull()
+  fireEvent.press(screen.getByLabelText('Clear search'))
+  fireEvent.press(screen.getByText('Lake Tahoe'))
+  fireEvent.press(screen.getByText('Save'))
+  fireEvent.press(screen.getByLabelText('Saved places'))
+  expect(screen.getByText('Lake Tahoe')).toBeTruthy()
+  expect(screen.queryByText('Stockholm')).toBeNull()
+  fireEvent.press(screen.getByLabelText('More actions'))
+  fireEvent.press(screen.getByText('Clear saved places'))
+  expect(screen.getByText('No places')).toBeTruthy()
+  fireEvent.press(screen.getByLabelText('More actions'))
+  expect(screen.getByText('Clear saved places')).toBeDisabled()
+  fireEvent.press(screen.getByText('Cancel'))
+  expect(screen.queryByText('Save all')).toBeNull()
+})
+
+test('steppers respect limits and sound controls disable the slider', () => {
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Controls'))
+  expect(screen.getByLabelText('Decrease interval')).toBeDisabled()
+  fireEvent.press(screen.getByLabelText('Increase interval'))
+  expect(screen.getByText('Every 2')).toBeTruthy()
+  const sound = screen.getByLabelText('Sound')
+  if (Platform.OS === 'ios') fireEvent(sound, 'valueChange', false)
+  else {
+    fireEvent(screen.getByLabelText('Volume'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'increment' },
+    })
+    expect(screen.getByText('66%')).toBeTruthy()
+    fireEvent.press(sound)
+  }
+  expect(screen.getByText('Off')).toBeTruthy()
+  expect(screen.getByLabelText('Volume')).toBeDisabled()
+})
+
+test('Android slider rejects vertical scroll gestures and accepts horizontal drags', () => {
+  if (Platform.OS !== 'android') return
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Controls'))
+  const slider = screen.getByLabelText('Volume')
+  fireEvent(slider, 'layout', { nativeEvent: { layout: { width: 236 } } })
+  const point = (x, y) => ({ nativeEvent: { pageX: x, pageY: y, locationX: x } })
+  fireEvent(slider, 'responderGrant', point(10, 10))
+  fireEvent(slider, 'responderMove', point(11, 60))
+  fireEvent(slider, 'responderRelease', point(12, 65))
+  expect(screen.getByText('65%')).toBeTruthy()
+  fireEvent(slider, 'responderGrant', point(30, 10))
+  fireEvent(slider, 'responderMove', point(118, 11))
+  expect(screen.getByText('50%')).toBeTruthy()
+  fireEvent(slider, 'responderRelease', point(280, 10))
+  expect(screen.getByText('100%')).toBeTruthy()
 })

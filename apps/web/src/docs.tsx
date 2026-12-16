@@ -215,7 +215,7 @@ function Install({ platform, set }: { platform: Platform; set: (p: Platform) => 
         file="Terminal"
         value={
           (!web
-            ? 'npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider\n'
+            ? 'npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider react-native-reanimated react-native-worklets\n'
             : '') +
           'npm install ' +
           files.map((f) => './' + f).join(' ')
@@ -223,8 +223,8 @@ function Install({ platform, set }: { platform: Platform; set: (p: Platform) => 
       />
       {!web && (
         <p>
-          Rebuild the development client after linking native modules. Use a matching Expo Go build if
-          all modules are bundled.
+          Rebuild the development client after you add the native modules. For a full example, open the{' '}
+          <a href="https://github.com/Umid0vic/prism/tree/main/apps/mobile">React Native demo app</a>.
         </p>
       )}
       <h2>Render a card</h2>

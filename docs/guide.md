@@ -36,7 +36,7 @@ Choose **Inspect** in the header, then select a highlighted control. Inspect rea
 | Path                  | Contents                                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `/lens`               | Drag a continuous lens across a sharp horizon. Isolate blur, refraction, reflections and foreground controls. |
-| `/components`         | Filterable catalog of 16 live React examples                                                                  |
+| `/components`         | Filterable catalog of 22 live React examples                                                                  |
 | `/docs`               | Installation instructions and local npm archives for both platforms                                           |
 | `/docs/optics`        | Optical settings, defaults and fallbacks                                                                      |
 | `/docs/accessibility` | Motion, contrast, keyboard and screen reader guidance                                                         |
@@ -66,7 +66,7 @@ The neutral field is generated with `node scripts/horizon.mjs`. Its sharp transi
 3. Raise dispersion for separate red and blue rays. Move the pointer or touch a native card to steer the highlight. Toggle adaptive contrast to see local attenuation in bright areas.
 4. Switch back to the landscape. Drag the web player across the sun and double-click its surface to recenter. The player synthesizes audio locally. Weather, messaging and reminder examples use demonstration data.
 
-The web dock changes examples. **Components** opens a gallery with dialogs, a sheet, a toast and more controls. **View code** exports the current material settings for either library. The mobile app uses a working timer, a reminder preview and a navigation example. Nothing is sent to a service.
+The web dock changes examples. **Components** opens a gallery with dialogs, a sheet, a toast and more controls. **View code** exports the current material settings for either library. The [React Native demo](../apps/mobile) includes a timer, reminder controls, a list of places, and a lens study.
 
 ## Package guide
 
@@ -81,7 +81,7 @@ The web dock changes examples. **Components** opens a gallery with dialogs, a sh
 The libraries are local npm workspaces. Build them before importing. If installing the packed tarballs into another project, install the core tarball alongside the platform tarball. For native consumers use Expo's dependency installer to match the SDK.
 
 ```sh
-npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider
+npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider react-native-reanimated react-native-worklets
 ```
 
 ### React
@@ -142,6 +142,29 @@ export function Example() {
 | Overlays   | `Dialog`, `Sheet`. Pass `open`, `label`, `onClose` and content. Web uses a modal HTML dialog. Native uses a transparent Modal with platform back dismissal.                                                        |
 | Feedback   | `Badge`, `Progress` with a label and 0–1 value, `Toast` with optional `onDismiss` and duration in ms. Set duration to 0 for manual dismissal.                                                                      |
 
+### Bars, actions, and materials
+
+Use `NavigationBar` at the top of a screen.
+Pass a title and optional `leading` and `trailing` controls.
+Group related buttons in a `Toolbar`.
+Use `TabBar` for the main destinations at the bottom of the screen.
+
+Use `ListRow` inside a card. Give the row an action or a separate control.
+Use `SearchField` to filter the list. Its `onChange` callback receives a string on both platforms.
+For exact increments, use `Stepper` with `min`, `max`, and `step`.
+Use `accentColor` to change the active track of a slider or switch.
+
+`Button` and `IconButton` accept four variants.
+Use `glass` for a standard action, `prominent` for the primary action, and `plain` for an action in a group.
+Reserve `destructive` for actions that remove data.
+Give `ActionSheet` an array of actions with unique labels and an `onPress` callback for each action.
+Use `onClose` to set `open` to false.
+
+Use `material="regular"` for text and controls.
+The `clear` material sets the shader blur to 1.5 and disables adaptive contrast.
+Local `optics` values take precedence. System glass uses the iOS material.
+The [Apple design guide](https://developer.apple.com/documentation/technologyoverviews/adopting-liquid-glass) describes the placement of these controls.
+
 There is one optical plane per outer surface. Buttons embedded in that surface share the surrounding glass so the scene does not overwrite the parent's contents. Switches, sliders, inputs and indicators are foreground controls. Use the scene or a card to supply their refracted backdrop.
 
 ## Rendering and limits
@@ -162,7 +185,7 @@ npm run portable
 npm pack --workspace packages/core --workspace packages/react --workspace packages/native
 ```
 
-The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 32 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
+The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 44 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
 
 The libraries emit ESM and declarations under packages/*/dist. The web build goes to apps/web/dist and the optional self-contained HTML to dist/Liquid-Glass.html. The Expo export in apps/mobile/dist contains Hermes bytecode and assets for both platforms. It needs a compatible native runtime. Native compilation, device performance, accessibility and appearance on iOS 26, earlier iOS and Android devices should be checked before release.
 

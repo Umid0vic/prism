@@ -2,7 +2,7 @@
 <p align="center">
   <strong>Liquid glass components for React and React Native</strong><br>
   <a href="https://prism.osmans.app">Live demo</a> ·
-  <a href="https://prism.osmans.app/components">16 components</a> ·
+  <a href="https://prism.osmans.app/components">22 components</a> ·
   <a href="https://prism.osmans.app/docs">Documentation</a> ·
   <a href="https://prism.osmans.app/playground">Playground</a>
 </p>
@@ -29,6 +29,8 @@ npm run dev
 Open [localhost:3000](http://localhost:3000). Select **Inspect**, then select a control to see its source code.
 
 For iOS or Android, run `npm ci` without the skip flag. Then run `npm run mobile`.
+Open the [React Native demo](apps/mobile) for a timer, a reminder form, a list of places, and a lens study.
+Use the top bar to compare materials or adjust the optics.
 See the [native setup instructions](docs/guide.md#start-here) for Expo and device builds.
 
 ## Add a glass card to React

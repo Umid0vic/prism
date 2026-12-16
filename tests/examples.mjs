@@ -27,7 +27,7 @@ for (const entry of catalog) {
     files.set(resolve('tests/' + platform + entry.id + '.tsx'), source)
   }
 }
-assert.equal(files.size, 32)
+assert.equal(files.size, 44)
 
 const config = ts.parseJsonConfigFileContent(
   JSON.parse(readFileSync('tsconfig.json', 'utf8')),

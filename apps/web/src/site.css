@@ -24,7 +24,7 @@
   letter-spacing: -0.05em;
   line-height: 1.12;
 }
-.site :where(button:not(.pg-btn, .pg-switch)) {
+.site :where(button:not(.pg-btn, .pg-switch, .pg-list)) {
   border: 0;
   background: transparent;
   padding: 0;
@@ -37,6 +37,7 @@
 .tune {
   font-size: 13px;
   letter-spacing: -0.015em;
+  --pg-height: 22px;
   --pg-track: 4px;
   --pg-knob: 14px;
 }
@@ -211,8 +212,8 @@
 .preview-scene .forecast {
   display: flex;
   align-items: center;
-  gap: 38px;
-  padding: 24px 28px;
+  gap: 17px;
+  padding: 20px;
 }
 .forecast strong {
   display: block;
@@ -237,7 +238,7 @@
 .preview-scene .pg-switch {
   scale: 1;
   width: 104px;
-  height: 62px;
+  height: 56px;
   border-radius: 80px;
   box-shadow:
     0 8px 18px #24103741,
@@ -246,15 +247,37 @@
     inset 0 -4px 12px #203c5240;
 }
 .preview-scene .pg-switch .pg-cap {
-  top: 4px;
-  left: 4px;
-  width: 54px;
-  height: 54px;
+  top: 5px;
+  left: 5px;
+  width: 56px;
+  height: 46px;
   box-shadow:
     0 3px 10px #38245a33,
     inset 0 0 3px white,
     inset 0 -3px 6px #e6ebff87;
 }
 .preview-scene .pg-switch {
-  --pg-travel: 42px;
+  --pg-travel: 38px;
+}
+
+.preview-scene .pg-navigation,
+.preview-scene .pg-search,
+.preview-scene .place-example {
+  width: min(86%, 310px);
+}
+.place-example {
+  overflow: hidden;
+  --pg-tint: #07153252;
+}
+.preview-scene .pg-navigation strong {
+  text-shadow: 0 1px 7px #071532aa;
+}
+.step-example {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-weight: 600;
+  font-size: 17px;
+  text-shadow: 0 1px 6px #0009;
+  font-variant-numeric: tabular-nums;
 }

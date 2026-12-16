@@ -14,11 +14,30 @@ import {
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { defaults, optics, type Optics, spring, clamp } from '@prism-glass/core'
+import {
+  defaults,
+  optics,
+  materialOptics,
+  type Material,
+  type Optics,
+  spring,
+  clamp,
+  range,
+  type RangeOptions,
+  type Action,
+  type ButtonVariant,
+} from '@prism-glass/core'
 import { SceneRenderer } from './renderer.js'
-export { defaults, type Optics } from '@prism-glass/core'
+export {
+  defaults,
+  type Optics,
+  type Material,
+  type ButtonVariant,
+  type Action,
+} from '@prism-glass/core'
 
 export type GlassOptions = {
+  material?: Material
   optics?: Partial<Optics>
   radius?: number
   mode?: 'liquid' | 'blur' | 'solid'
@@ -79,11 +98,23 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
     const move = (e: PointerEvent) => {
       if (media.matches) return
       const box = parent.getBoundingClientRect()
+      if (
+        e.clientX < box.left - 160 ||
+        e.clientX > box.right + 160 ||
+        e.clientY < box.top - 160 ||
+        e.clientY > box.bottom + 160
+      )
+        return
       parent.style.setProperty('--pg-x', e.clientX - box.x + 'px')
       parent.style.setProperty('--pg-y', e.clientY - box.y + 'px')
     }
     window.addEventListener('pointermove', move, { passive: true })
-    if (!('chrome' in window) || typeof ResizeObserver === 'undefined')
+    // The headless Chromium shell does not always expose window.chrome.
+    if (
+      !/Chrom(e|ium)\//.test(navigator.userAgent) ||
+      typeof ResizeObserver === 'undefined' ||
+      !CSS.supports('backdrop-filter', 'url(#filter)')
+    )
       return () => window.removeEventListener('pointermove', move)
     const resize = new ResizeObserver(([entry]) => {
       if (!entry) return
@@ -189,10 +220,11 @@ function useLens(
   mode: GlassOptions['mode'],
   config?: Partial<Optics>,
   sampleAt?: [number, number],
+  material?: Material,
 ) {
   const { scene, settings, inside } = useContext(Context)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const o = optics({ ...settings, ...config })
+  const o = materialOptics(settings, material, config)
   const liquid = mode === 'liquid' && !inside
   useEffect(() => {
     if (!liquid || !scene || !canvas.current) return
@@ -225,6 +257,7 @@ export function Glass({
   radius = 24,
   mode = 'liquid',
   optics: config,
+  material,
   style,
   children,
   className = '',
@@ -232,7 +265,7 @@ export function Glass({
   tilt = 0,
   ...rest
 }: SurfaceProps) {
-  const { scene, o, vars, layer } = useLens(radius, mode, config, sampleAt)
+  const { scene, o, vars, layer } = useLens(radius, mode, config, sampleAt, material)
   useLayoutEffect(() => scene?.invalidate(), [scene, tilt])
   return (
     <div
@@ -248,7 +281,7 @@ export function Glass({
   )
 }
 export function Card(props: SurfaceProps) {
-  return <Glass {...props} />
+  return <Glass {...props} className={'pg-card ' + (props.className ?? '')} />
 }
 function usePress() {
   const invalidate = useInvalidateGlass()
@@ -271,8 +304,10 @@ function usePress() {
     state.frame = requestAnimationFrame(step)
   }
 }
-export type ButtonProps = ComponentProps<'button'> & GlassOptions
+export type ButtonProps = ComponentProps<'button'> & GlassOptions & { variant?: ButtonVariant }
 export function Button({
+  variant = 'glass',
+  material,
   className = '',
   children,
   mode = 'liquid',
@@ -281,11 +316,18 @@ export function Button({
   style,
   ...props
 }: ButtonProps) {
-  const { inside, vars, layer } = useLens(radius, mode, config)
+  const { inside, vars, layer } = useLens(
+    radius,
+    variant === 'plain' ? 'solid' : mode,
+    config,
+    undefined,
+    material,
+  )
   const press = usePress()
   return (
     <button
       type="button"
+      data-variant={variant}
       className={'pg-btn ' + className}
       style={inside ? style : { borderRadius: radius, ...style }}
       {...props}
@@ -318,7 +360,7 @@ export function Button({
         props.onPointerLeave?.(e)
       }}
     >
-      {!inside && (
+      {!inside && variant !== 'plain' && (
         <span className="pg pg-button-surface" aria-hidden data-mode={mode} style={vars}>
           {layer}
         </span>
@@ -334,11 +376,14 @@ export function TextField(props: ComponentProps<'input'>) {
   return <input {...props} className={'pg-field ' + (props.className ?? '')} />
 }
 export function Switch({
+  accentColor,
+  style,
   checked,
   onChange,
   label,
   ...rest
 }: Omit<ComponentProps<'button'>, 'onChange' | 'role' | 'aria-checked' | 'onClick'> & {
+  accentColor?: string
   checked: boolean
   onChange: (next: boolean) => void
   label: string
@@ -359,7 +404,7 @@ export function Switch({
         : spring(position.current, target, (time - last) / 1000, 460, 24)
       last = time
       const { position: x, velocity } = position.current
-      el.style.transform = 'translateX(calc(' + x + ' * var(--pg-travel, 17px)))'
+      el.style.transform = 'translateX(calc(' + x + ' * var(--pg-travel, 22px)))'
       el.style.scale = String(1 + Math.min(0.2, Math.abs(velocity) * 0.018)) + ' 1'
       el.style.setProperty('--pg-clear', String(Math.min(0.96, 0.38 + Math.abs(velocity) * 0.08)))
       scene?.invalidate()
@@ -375,6 +420,7 @@ export function Switch({
       aria-label={label}
       aria-checked={checked}
       {...rest}
+      style={{ '--pg-accent': accentColor, ...style } as CSSProperties}
       className={'pg-switch ' + (rest.className ?? '')}
       onClick={() => onChange(!checked)}
     >
@@ -385,6 +431,7 @@ export function Switch({
   )
 }
 export function Slider({
+  accentColor,
   label,
   value,
   min = 0,
@@ -397,6 +444,7 @@ export function Slider({
   value: number
   min?: number
   max?: number
+  accentColor?: string
   onChange: (value: number) => void
 }) {
   return (
@@ -406,7 +454,11 @@ export function Slider({
       type="range"
       className={'pg-range ' + (rest.className ?? '')}
       style={
-        { '--pg-value': clamp((value - min) / (max - min)) * 100 + '%', ...style } as CSSProperties
+        {
+          '--pg-fill': accentColor,
+          '--pg-value': clamp((value - min) / (max - min)) * 100 + '%',
+          ...style,
+        } as CSSProperties
       }
       value={value}
       min={min}
@@ -422,6 +474,7 @@ export interface Selection<T extends string> {
   onChange: (v: T) => void
   label: string
   className?: string
+  disabled?: boolean
 }
 // Integrate translation and width separately so the selection can stretch
 // during fast changes without restarting from a stale resting position.
@@ -482,6 +535,7 @@ function Choices<T extends string>({
   label,
   className = '',
   variant,
+  disabled,
 }: Selection<T> & { variant: 'segment' | 'dock' | 'tab' }) {
   const marker = useSelection(value)
   const { layer, vars } = useLens(999, variant === 'dock' ? 'blur' : 'liquid', {
@@ -505,7 +559,7 @@ function Choices<T extends string>({
       {items.map((i) => (
         <Button
           key={i.value}
-          disabled={i.disabled}
+          disabled={disabled || i.disabled}
           aria-pressed={i.value === value}
           aria-label={i.label}
           title={i.label}
@@ -539,11 +593,14 @@ export function Toast({
   duration = 3200,
   ...props
 }: SurfaceProps & { onDismiss?: () => void; duration?: number }) {
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
+  const autoDismiss = !!onDismiss
   useEffect(() => {
-    if (!duration || !onDismiss) return
-    const id = setTimeout(onDismiss, duration)
+    if (!duration || !autoDismiss) return
+    const id = setTimeout(() => dismiss.current?.(), duration)
     return () => clearTimeout(id)
-  }, [duration, onDismiss])
+  }, [duration, autoDismiss])
   return (
     <Glass role="status" {...props} className={'pg-toast ' + (props.className ?? '')}>
       {children}
@@ -567,11 +624,15 @@ function Overlay({
 }: OverlayProps & { sheet?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const context = useContext(Context)
-  useEffect(() => {
-    if (!open) return
-    const el = ref.current!
+  useLayoutEffect(() => {
+    if (!open || !ref.current) return
+    const el = ref.current
+    const trigger = document.activeElement
     el.showModal()
-    return () => el.close()
+    return () => {
+      el.close()
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true })
+    }
   }, [open])
   const value = useMemo(() => ({ ...context, inside: false }), [context])
   if (!open || typeof document === 'undefined') return null
@@ -589,7 +650,8 @@ function Overlay({
       }}
     >
       <Context.Provider value={value}>
-        <Glass>
+        <Glass radius={sheet ? 32 : 28}>
+          {sheet && <span className="pg-grabber" aria-hidden />}
           <IconButton className="pg-close" aria-label="Close" onClick={onClose}>
             ×
           </IconButton>
@@ -605,4 +667,195 @@ export function Dialog(props: OverlayProps) {
 }
 export function Sheet(props: OverlayProps) {
   return <Overlay {...props} sheet />
+}
+
+export function NavigationBar({
+  title,
+  leading,
+  trailing,
+  className = '',
+}: {
+  title: string
+  leading?: ReactNode
+  trailing?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={'pg-navigation ' + className} role="group" aria-label={title}>
+      <div>{leading}</div>
+      <strong>{title}</strong>
+      <div>{trailing}</div>
+    </div>
+  )
+}
+export function Toolbar({
+  label,
+  children,
+  className = '',
+}: {
+  label: string
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <Glass radius={32} role="group" aria-label={label} className={'pg-toolbar ' + className}>
+      {children}
+    </Glass>
+  )
+}
+
+export function Stepper({
+  label,
+  value,
+  onChange,
+  disabled,
+  ...options
+}: RangeOptions & {
+  label: string
+  value: number
+  onChange: (value: number) => void
+  disabled?: boolean
+}) {
+  const model = range(value, options)
+  return (
+    <Toolbar label={label} className="pg-stepper">
+      <IconButton
+        variant="plain"
+        aria-label={'Decrease ' + label}
+        disabled={disabled || model.current === model.previous}
+        onClick={() => onChange(model.previous)}
+      >
+        −
+      </IconButton>
+      <span aria-hidden />
+      <IconButton
+        variant="plain"
+        aria-label={'Increase ' + label}
+        disabled={disabled || model.current === model.next}
+        onClick={() => onChange(model.next)}
+      >
+        +
+      </IconButton>
+    </Toolbar>
+  )
+}
+
+export function SearchField({
+  label,
+  value,
+  onChange,
+  disabled,
+  placeholder = 'Search',
+  clearLabel = 'Clear search',
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  disabled?: boolean
+  placeholder?: string
+  clearLabel?: string
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <Glass radius={28} className="pg-search">
+      <svg
+        aria-hidden
+        width="20"
+        height="20"
+        viewBox="0 0 20 20"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+      >
+        <circle cx="8" cy="8" r="6" />
+        <path d="M12.5 12.5 18 18" />
+      </svg>
+      <input
+        type="search"
+        enterKeyHint="search"
+        ref={input}
+        aria-label={label}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => onChange(e.currentTarget.value)}
+        disabled={disabled}
+      />
+      {value && !disabled && (
+        <IconButton
+          variant="plain"
+          aria-label={clearLabel}
+          onClick={() => {
+            onChange('')
+            input.current?.focus()
+          }}
+        >
+          <span>×</span>
+        </IconButton>
+      )}
+    </Glass>
+  )
+}
+
+export function ListRow({
+  title,
+  subtitle,
+  leading,
+  trailing,
+  onClick,
+  disabled,
+}: {
+  title: string
+  subtitle?: string
+  leading?: ReactNode
+  trailing?: ReactNode
+  onClick?: () => void
+  disabled?: boolean
+}) {
+  const content = (
+    <>
+      {leading}
+      <span className="pg-list-label">
+        {title}
+        {subtitle && <small>{subtitle}</small>}
+      </span>
+      {trailing ?? (onClick && <span aria-hidden className="pg-chevron" />)}
+    </>
+  )
+  return onClick ? (
+    <button type="button" className="pg-list" onClick={onClick} disabled={disabled}>
+      {content}
+    </button>
+  ) : (
+    <div className="pg-list">{content}</div>
+  )
+}
+
+export function ActionSheet({
+  label,
+  actions,
+  cancelLabel = 'Cancel',
+  ...props
+}: Omit<OverlayProps, 'children'> & { actions: readonly Action[]; cancelLabel?: string }) {
+  return (
+    <Sheet {...props} label={label} className={'pg-actions ' + (props.className ?? '')}>
+      <strong>{label}</strong>
+      {actions.map((action) => (
+        <Button
+          key={action.label}
+          variant={action.destructive ? 'destructive' : 'glass'}
+          disabled={action.disabled}
+          onClick={() => {
+            props.onClose()
+            action.onPress()
+          }}
+        >
+          {action.label}
+        </Button>
+      ))}
+      <Button variant="plain" onClick={props.onClose}>
+        {cancelLabel}
+      </Button>
+    </Sheet>
+  )
 }
