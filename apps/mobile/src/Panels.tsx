@@ -3,6 +3,8 @@ import { Text, View } from 'react-native'
 import { Calendar, Image, Type } from 'lucide-react-native'
 import {
   ActionSheet,
+  ButtonGroup,
+  IconButton,
   Alert,
   Button,
   Dialog,
@@ -23,6 +25,7 @@ export function Panels() {
     details = useOverlay(),
     sheet = useOverlay(),
     dialog = useOverlay()
+  const [zoom, setZoom] = useState(100)
   const [sort, select] = useState('Date')
   const [favorite, save] = useState(false)
   const [removed, remove] = useState(false)
@@ -44,6 +47,25 @@ export function Panels() {
   )
   return (
     <View style={{ gap: 24, alignItems: 'center' }}>
+      <ButtonGroup label="Photo zoom">
+        <IconButton
+          accessibilityLabel="Reduce zoom"
+          disabled={zoom <= 25}
+          onPress={() => setZoom(zoom - 25)}
+        >
+          −
+        </IconButton>
+        <Button accessibilityLabel="Actual size" onPress={() => setZoom(100)}>
+          {zoom + '%'}
+        </Button>
+        <IconButton
+          accessibilityLabel="Increase zoom"
+          disabled={zoom >= 200}
+          onPress={() => setZoom(zoom + 25)}
+        >
+          +
+        </IconButton>
+      </ButtonGroup>
       <Button {...menu.trigger}>{'Sort by ' + sort}</Button>
       <Button {...actions.trigger}>Photo actions</Button>
       {removed ? (

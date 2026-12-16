@@ -2,12 +2,14 @@
 <p align="center">
   <strong>Liquid glass components for React and React Native</strong><br>
   <a href="https://prism.osmans.app">Live demo</a> ·
-  <a href="https://prism.osmans.app/components">25 components</a> ·
+  <a href="https://prism.osmans.app/components">26 components</a> ·
   <a href="https://prism.osmans.app/docs">Documentation</a> ·
   <a href="https://prism.osmans.app/playground">Playground</a>
 </p>
 
 [![A glass Prism logo refracts a snow-covered mountain on the Prism website](docs/prism.jpg)](https://prism.osmans.app)
+
+Try the [button group](https://prism.osmans.app/docs/button-group). Hold the center button and drag toward a neighbor.
 
 Drag the lens across the horizon in the [lens study](https://prism.osmans.app/lens).
 Set blur to zero. The horizon still bends at the edge of the glass.

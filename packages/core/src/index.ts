@@ -181,3 +181,46 @@ export function panelFrame(kind: PanelKind, view: Rect, size: Size, source?: Rec
     sy: source ? clamp(source.height / height) : bottom ? 1 : 0.86,
   }
 }
+
+export type ButtonContact = {
+  source: Rect
+  dx: number
+  dy: number
+  pressed: boolean
+}
+
+// Work in the group's original layout. Visual offsets never feed back into hit tests.
+export function buttonResponse(cell: Rect, touch: ButtonContact | null) {
+  'worklet'
+  if (!touch) return { x: 0, y: 0, sx: 1, sy: 1, light: 0 }
+  const { source, dx, dy, pressed } = touch
+  const distance = cell.x + cell.width / 2 - source.x - source.width / 2
+  const power = pressed ? 1 : 0.32
+  const pull = Math.tanh(dx / 42)
+  const rise = Math.tanh(dy / 38)
+  if (Math.abs(distance) < 0.5) {
+    // Limit the growth of wide labels. Preserve volume across the shorter axis.
+    const stretch = Math.abs(pull) - Math.abs(rise)
+    const lift = pressed ? 0.085 : 0.035
+    return {
+      x: 11 * power * pull,
+      y: power * (8 * rise - 2),
+      sx: 1 + (lift + 0.06 * power * stretch) * Math.min(1, 68 / cell.width),
+      sy: 1 + lift - 0.06 * power * stretch,
+      light: power,
+    }
+  }
+  const side = Math.sign(distance)
+  const gap = Math.max(0, Math.abs(distance) - (cell.width + source.width) / 2)
+  const reach = Math.max(0, 1 - gap / 130)
+  const proximity = reach * reach * power
+  const approach = Math.max(0, side * pull)
+  const push = proximity * (3.8 + 12 * approach)
+  return {
+    x: side * push,
+    y: proximity * (2 * rise - 0.6),
+    sx: 1 - push * 0.003,
+    sy: 1 + push * 0.0015,
+    light: proximity * (0.32 + approach * 0.5),
+  }
+}

@@ -1,4 +1,55 @@
-# Prism 1.5 reference checks
+# Prism 1.6 reference checks
+
+## Button group
+
+[Meet Liquid Glass at 4:14](https://developer.apple.com/videos/play/wwdc2025/219/?time=254) shows a raised lens over a green track.
+[At 5:03](https://developer.apple.com/videos/play/wwdc2025/219/?time=303), two circular buttons sit beside a wider Done button.
+The [Liquid Glass UI demo](https://liquidglass.onemorethink.dev/docs/button) shows a directional pull.
+Prism uses its own response curve. The distance between the nearest edges controls how far each neighbor moves.
+
+The local Xcode test held the SwiftUI heart for three seconds on an iOS 27 simulator.
+The heart grew until its edge joined the bookmark.
+The SwiftUI heart frame was about 61 by 48 points before contact.
+
+The Expo plus button was 44 by 44 points.
+The Expo test increased the zoom to 125 percent and dragged the center button 66 points to the right.
+The plus sign moved to the right. The glass faces stayed separate.
+The two tests used different controls. They do not prove an exact match.
+
+Prism uses the initial layout for hit tests.
+The native animation uses shared values for motion and light.
+The native image sample moves with the face during a drag. The web renderer updates the sample from the screen position.
+The native test gives no hardware frame time.
+
+## Web measurements
+
+Run `node scripts/interaction.mjs https://prism.osmans.app` from the repository root.
+The script uses Chromium at 1280 by 800 pixels. It moves the mouse 60 times across Favorite.
+It adds the duration of all animation frame callbacks for each frame.
+The times include JavaScript and synchronous browser work. They exclude later GPU and display work.
+
+| Measurement | 1.5 production | 1.6 local development |
+| --- | ---: | ---: |
+| Window pointer move registrations | 26 | 1 |
+| Scene image bounds reads | 2,332 | 104 |
+| WebGL draw calls | 832 | 104 |
+| Median callback time per frame | 12.7 ms | 2.9 ms |
+| 95th percentile | 17.1 ms | 4.7 ms |
+| Frames with callbacks in one idle second | 0 | 0 |
+
+These are single runs with different builds and catalog layouts.
+They measure Prism only. They do not establish a speed advantage over another library.
+
+In the local group test, a 64 pixel drag moved the three centers by −3.1, +10.0 and +12.1 pixels.
+The center width increased from 82.8 to 92.3 pixels. All three faces returned to their initial positions.
+The median callback time was 7.6 ms. The 95th percentile was 11.4 ms.
+The next idle second had no callbacks or draw calls.
+
+Three rapid visits to the 1.5 catalog with the Overlays filter produced five WebGL image upload warnings.
+The local 1.6 run produced none.
+The renderer waits for image decode and discards stale results after a preview leaves the page.
+
+## Earlier panel checks
 
 The reference app uses SwiftUI on an iOS 27 simulator at 402 × 874 points.
 The app and its test captures stay outside this repository.
@@ -26,7 +77,7 @@ The comparison covers geometry and interaction. It does not establish an exact m
 ## Component review
 
 Each row names a reference and an open difference or a check for a later release.
-The controls outside the panel group received a visual or source review. They did not receive a motion trace in this release.
+The controls outside the panel group received a visual or source review. The 1.6 group test adds a motion trace for buttons.
 
 | Component | Reference | Current result and next check |
 | --- | --- | --- |

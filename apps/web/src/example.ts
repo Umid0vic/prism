@@ -107,6 +107,18 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
       deps.add('Glass')
       body = '<Glass radius={45} style={{ width: 170, height: 140 }} />'
       break
+    case 'button-group':
+      deps.add('IconButton')
+      deps.add('Button')
+      state = 'const [zoom, setZoom] = useState(100)'
+      body = `<ButtonGroup label="Photo zoom">
+        <IconButton ${label}="Reduce zoom" disabled={zoom <= 25}
+          ${press}={() => setZoom(zoom - 25)}>−</IconButton>
+        <Button ${label}="Actual size" ${press}={() => setZoom(100)}>{zoom + '%'}</Button>
+        <IconButton ${label}="Increase zoom" disabled={zoom >= 200}
+          ${press}={() => setZoom(zoom + 25)}>+</IconButton>
+      </ButtonGroup>`
+      break
     case 'button':
     case 'icon-button': {
       const icon = id === 'icon-button'

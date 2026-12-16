@@ -1,0 +1,154 @@
+import { createContext, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { buttonResponse, spring, type ButtonContact } from '@prism-glass/core'
+import { track } from './input.js'
+
+export const Grouped = createContext(false)
+const rest = (position: number) => ({ position, velocity: 0 })
+const axes = ['x', 'y', 'sx', 'sy', 'light'] as const
+function cell(button: HTMLButtonElement) {
+  const face = button.querySelector<HTMLElement>(':scope > .pg-face')!
+  const box = {
+    x: button.offsetLeft,
+    y: button.offsetTop,
+    width: button.offsetWidth,
+    height: button.offsetHeight,
+  }
+  return {
+    button,
+    face,
+    box,
+    surface: face.querySelector<HTMLElement>('.pg-button-surface'),
+    state: { x: rest(0), y: rest(0), sx: rest(1), sy: rest(1), light: rest(0) },
+    goal: buttonResponse(box, null),
+  }
+}
+
+export function Group({
+  label,
+  children,
+  repaint,
+}: {
+  label: string
+  children: ReactNode
+  repaint?: (el: HTMLElement) => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const row = ref.current!
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    let cells: ReturnType<typeof cell>[] = []
+    let source: (typeof cells)[number] | undefined
+    let x = 0,
+      y = 0,
+      last = 0,
+      frame = 0,
+      pressed = false
+    const paint = (time: number) => {
+      frame = 0
+      const dt = last ? Math.min(0.033, (time - last) / 1000) : 1 / 60
+      last = time
+      let again = false
+      for (const { face, surface, state, goal } of cells) {
+        let changed = false,
+          moving = false
+        for (const key of axes) {
+          if (state[key].position === goal[key] && !state[key].velocity) continue
+          changed = true
+          const next = media.matches ? rest(goal[key]) : spring(state[key], goal[key], dt, 480, 32)
+          state[key] =
+            Math.abs(next.position - goal[key]) < 0.0005 && Math.abs(next.velocity) < 0.01
+              ? rest(goal[key])
+              : next
+          if (state[key].position !== goal[key] || state[key].velocity) moving = true
+        }
+        if (!changed) continue
+        if (moving) again = true
+        face.style.transform =
+          state.light.position === 0 && !moving
+            ? ''
+            : `translate(${state.x.position}px,${state.y.position}px) scale(${state.sx.position},${state.sy.position})`
+        face.style.setProperty('--pg-contact', String(state.light.position))
+        if (surface) repaint?.(surface)
+      }
+      if (again) frame = requestAnimationFrame(paint)
+      else last = 0
+    }
+    const aim = (contact: ButtonContact | null) => {
+      for (const item of cells)
+        item.goal = buttonResponse(item.box, item.button.disabled ? null : contact)
+      if (!frame) frame = requestAnimationFrame(paint)
+    }
+    function release() {
+      pressed = false
+      source = undefined
+      aim(null)
+    }
+    function begin(button: Element | null, down: boolean, px?: number, py?: number) {
+      const buttons = Array.from(
+        row.querySelectorAll<HTMLButtonElement>(':scope > button:has(> .pg-face)'),
+      )
+      cells = buttons.map((button) => {
+        const item = cell(button)
+        item.state = cells.find((c) => c.button === button)?.state ?? item.state
+        return item
+      })
+      source = cells.find((c) => c.button === button && !c.button.disabled)
+      if (!source) return release()
+      const box = source.button.getBoundingClientRect()
+      pressed = down
+      x = down && px != null ? px : box.x + box.width / 2
+      y = down && py != null ? py : box.y + box.height / 2
+      aim({ source: source.box, dx: (px ?? x) - x, dy: (py ?? y) - y, pressed })
+    }
+    const stop = track(row, (e) => {
+      if (!e || media.matches) return release()
+      const button = (e.target as Element).closest('button')
+      if (e.type === 'pointerdown' || (!pressed && button !== source?.button))
+        return begin(button, e.type === 'pointerdown', e.clientX, e.clientY)
+      if (source) aim({ source: source.box, dx: e.clientX - x, dy: e.clientY - y, pressed })
+    })
+    function key(e: KeyboardEvent) {
+      if (media.matches || e.repeat || (e.key !== ' ' && e.key !== 'Enter')) return
+      if (e.type === 'keydown') begin(e.target as Element, true)
+      else release()
+    }
+    const blur = (e: FocusEvent) => {
+      if (e.target === source?.button) release()
+    }
+    // A touchscreen can capture the pointer implicitly. Reject a release outside
+    // the original button even when the browser targets the click at that button.
+    function click(e: MouseEvent) {
+      if (!e.detail || !(e.target instanceof Element)) return
+      const box = e.target.closest('button')?.getBoundingClientRect()
+      if (
+        box &&
+        (e.clientX < box.left - 1 ||
+          e.clientX > box.right + 1 ||
+          e.clientY < box.top - 1 ||
+          e.clientY > box.bottom + 1)
+      ) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    row.addEventListener('click', click, true)
+    row.addEventListener('keydown', key)
+    row.addEventListener('keyup', key)
+    row.addEventListener('focusout', blur)
+    media.addEventListener('change', release)
+    return () => {
+      stop()
+      cancelAnimationFrame(frame)
+      row.removeEventListener('click', click, true)
+      row.removeEventListener('keydown', key)
+      row.removeEventListener('keyup', key)
+      row.removeEventListener('focusout', blur)
+      media.removeEventListener('change', release)
+    }
+  }, [repaint])
+  return (
+    <div ref={ref} role="group" aria-label={label} className="pg-group">
+      <Grouped.Provider value={true}>{children}</Grouped.Provider>
+    </div>
+  )
+}

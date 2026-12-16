@@ -32,6 +32,8 @@ import {
   type Action,
   type ButtonVariant,
 } from '@prism-glass/core'
+import { Group, Grouped } from './group.js'
+import { track } from './input.js'
 import { useLiquid } from './liquid.js'
 import { SceneRenderer } from './renderer.js'
 export {
@@ -69,7 +71,7 @@ export function GlassScene({
   useEffect(() => (cors ? scene.connect(image.current!, local) : undefined), [scene, src, cors, local])
   return (
     <Context.Provider value={{ scene, settings: optics(config) }}>
-      <div {...rest} style={{ isolation: 'isolate', position: 'relative', ...style }}>
+      <div {...rest} data-pg-scene="" style={{ isolation: 'isolate', position: 'relative', ...style }}>
         <img
           key={src + cors}
           ref={image}
@@ -101,27 +103,23 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
     const parent = ref.current?.parentElement
     if (!parent) return
     const media = matchMedia('(prefers-reduced-motion: reduce)')
-    const move = (e: PointerEvent) => {
-      if (media.matches) return
-      const box = parent.getBoundingClientRect()
-      if (
-        e.clientX < box.left - 160 ||
-        e.clientX > box.right + 160 ||
-        e.clientY < box.top - 160 ||
-        e.clientY > box.bottom + 160
-      )
+    const stop = track(parent.closest('button') ?? parent, (e) => {
+      if (!e || media.matches) {
+        parent.style.removeProperty('--pg-x')
+        parent.style.removeProperty('--pg-y')
         return
+      }
+      const box = parent.getBoundingClientRect()
       parent.style.setProperty('--pg-x', e.clientX - box.x + 'px')
       parent.style.setProperty('--pg-y', e.clientY - box.y + 'px')
-    }
-    window.addEventListener('pointermove', move, { passive: true })
+    })
     // The headless Chromium shell does not always expose window.chrome.
     if (
       !/Chrom(e|ium)\//.test(navigator.userAgent) ||
       typeof ResizeObserver === 'undefined' ||
       !CSS.supports('backdrop-filter', 'url(#filter)')
     )
-      return () => window.removeEventListener('pointermove', move)
+      return stop
     const resize = new ResizeObserver(([entry]) => {
       if (!entry) return
       const w = parent.clientWidth,
@@ -171,7 +169,7 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
     resize.observe(parent)
     return () => {
       resize.disconnect()
-      window.removeEventListener('pointermove', move)
+      stop()
     }
   }, [radius, config.depth, config.magnification])
   const distance = map.scale * config.refraction
@@ -291,7 +289,7 @@ export function Card(props: SurfaceProps) {
 }
 function usePress() {
   const { scene, inside } = useContext(Context)
-  const invalidate = inside ? undefined : scene?.invalidate
+  const repaint = inside ? undefined : scene?.repaint
   const [state] = useState(() => ({ frame: 0, position: 1, velocity: 0 }))
   useEffect(() => () => cancelAnimationFrame(state.frame), [state])
   return (node: HTMLElement, target: number) => {
@@ -305,11 +303,15 @@ function usePress() {
       Object.assign(state, spring(state, target, (time - last) / 1000))
       last = time
       node.style.scale = String(state.position)
-      invalidate?.()
+      const surface = node.querySelector<HTMLElement>('.pg-button-surface')
+      if (surface) repaint?.(surface)
       if (state.position !== target) state.frame = requestAnimationFrame(step)
     }
     state.frame = requestAnimationFrame(step)
   }
+}
+export function ButtonGroup(props: { label: string; children: ReactNode }) {
+  return <Group {...props} repaint={useContext(Context).scene?.repaint} />
 }
 export type ButtonProps = ComponentProps<'button'> & GlassOptions & { variant?: ButtonVariant }
 export function Button({
@@ -330,8 +332,20 @@ export function Button({
     undefined,
     material,
   )
-  const press = usePress()
+  const grouped = useContext(Grouped)
+  const animate = usePress()
+  const press = grouped ? () => {} : animate
   const pressedScale = variant === 'glass' && !inside ? 1.07 : 0.95
+  const content = (
+    <>
+      {!inside && variant !== 'plain' && (
+        <span className="pg pg-button-surface" aria-hidden data-mode={mode} style={vars}>
+          {layer}
+        </span>
+      )}
+      {children}
+    </>
+  )
   return (
     <button
       type="button"
@@ -368,12 +382,7 @@ export function Button({
         props.onPointerLeave?.(e)
       }}
     >
-      {!inside && variant !== 'plain' && (
-        <span className="pg pg-button-surface" aria-hidden data-mode={mode} style={vars}>
-          {layer}
-        </span>
-      )}
-      {children}
+      {grouped ? <span className="pg-face">{content}</span> : content}
     </button>
   )
 }

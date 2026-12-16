@@ -1,3 +1,5 @@
+import { Grouped, ButtonFace } from './group.js'
+export { ButtonGroup } from './group.js'
 import { Children, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Animated,
@@ -60,6 +62,45 @@ export function Button({
   const [pressed, press] = useState(false)
   const lift = variant === 'glass' && !inside
   const scale = useSpring(pressed ? (lift ? 1.07 : 0.95) : 1, false, 1)
+  const group = useContext(Grouped)
+  const face: ViewProps['style'] = [
+    s.button,
+    variant === 'plain' && s.plain,
+    variant === 'prominent' && s.prominent,
+    variant === 'destructive' && s.destructive,
+    !group && pressed && { opacity: 0.82 },
+    style,
+  ]
+  const content = (
+    <>
+      {!inside && variant !== 'plain' && (
+        <Glass
+          pointerEvents="none"
+          material={material}
+          mode={mode}
+          tintColor={
+            variant === 'prominent' ? '#007affd9' : variant === 'destructive' ? '#dc2922de' : undefined
+          }
+          radius={32}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      {typeof children === 'string' ? <Text style={s.text}>{children}</Text> : children}
+    </>
+  )
+  if (group)
+    return (
+      <ButtonFace
+        {...props}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        disabled={disabled}
+        group={group}
+        face={face}
+      >
+        {content}
+      </ButtonFace>
+    )
   return (
     <Animated.View
       onLayout={
@@ -75,14 +116,7 @@ export function Button({
         accessibilityRole="button"
         disabled={disabled}
         {...props}
-        style={[
-          s.button,
-          variant === 'plain' && s.plain,
-          variant === 'prominent' && s.prominent,
-          variant === 'destructive' && s.destructive,
-          pressed && { opacity: 0.82 },
-          style,
-        ]}
+        style={face}
         onPressIn={(e) => {
           toolbar?.(bounds.current)
           press(true)
@@ -94,23 +128,7 @@ export function Button({
           onPressOut?.(e)
         }}
       >
-        {!inside && variant !== 'plain' && (
-          <Glass
-            pointerEvents="none"
-            material={material}
-            mode={mode}
-            tintColor={
-              variant === 'prominent'
-                ? '#007affd9'
-                : variant === 'destructive'
-                  ? '#dc2922de'
-                  : undefined
-            }
-            radius={32}
-            style={StyleSheet.absoluteFill}
-          />
-        )}
-        {typeof children === 'string' ? <Text style={s.text}>{children}</Text> : children}
+        {content}
       </Pressable>
     </Animated.View>
   )

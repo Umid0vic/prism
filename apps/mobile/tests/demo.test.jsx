@@ -222,3 +222,19 @@ test('panel controls select a sort order and require an explicit removal', () =>
   fireEvent.press(screen.getByLabelText('Close'))
   expect(screen.queryByText('June 12, 2026 · 4.2 MB')).toBeNull()
 })
+
+test('a canceled zoom gesture does not change the value', () => {
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Panels'))
+  const plus = screen.getByLabelText('Increase zoom')
+  fireEvent(plus, 'layout', { nativeEvent: { layout: { x: 140, y: 0, width: 44, height: 44 } } })
+  const touch = { identifier: '1', pageX: 100, pageY: 50, locationX: 22, locationY: 22 }
+  fireEvent(plus, 'touchStart', { nativeEvent: touch })
+  fireEvent(plus, 'touchMove', { nativeEvent: { ...touch, pageX: 46 } })
+  fireEvent(plus, 'touchCancel', { nativeEvent: touch })
+  expect(screen.getByText('100%')).toBeTruthy()
+  fireEvent.press(plus)
+  expect(screen.getByText('125%')).toBeTruthy()
+  fireEvent.press(screen.getByLabelText('Actual size'))
+  expect(screen.getByText('100%')).toBeTruthy()
+})

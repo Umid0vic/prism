@@ -24,6 +24,7 @@ import {
   Plus,
 } from 'lucide-react'
 import {
+  ButtonGroup,
   NavigationBar,
   Toolbar,
   ListRow,
@@ -70,6 +71,7 @@ function Control({ id }: { id: Id }) {
     [amount, adjust] = useState(65),
     [value, select] = useState('Week'),
     [text, type] = useState('')
+  const [zoom, setZoom] = useState(100)
   const [guests, setGuests] = useState(2)
   const [page, go] = useState('Home')
   const hide = useCallback(() => toggle(false), [])
@@ -201,6 +203,28 @@ function Control({ id }: { id: Id }) {
             ]}
           />
         </>
+      )
+    case 'button-group':
+      return (
+        <ButtonGroup label="Photo zoom">
+          <IconButton aria-label="Reduce zoom" disabled={zoom <= 25} onClick={() => setZoom(zoom - 25)}>
+            <Minus size={20} />
+          </IconButton>
+          <Button
+            aria-label="Actual size"
+            onClick={() => setZoom(100)}
+            style={{ fontVariantNumeric: 'tabular-nums' }}
+          >
+            {zoom}%
+          </Button>
+          <IconButton
+            aria-label="Increase zoom"
+            disabled={zoom >= 200}
+            onClick={() => setZoom(zoom + 25)}
+          >
+            <Plus size={20} />
+          </IconButton>
+        </ButtonGroup>
       )
     case 'button':
       return (

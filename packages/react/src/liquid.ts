@@ -1,3 +1,4 @@
+import { onRelease } from './input.js'
 import { useLayoutEffect, useRef } from 'react'
 import { leadingEdge, trailingEdge, liquidShape, spring, type SpringState } from '@prism-glass/core'
 
@@ -222,9 +223,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
     row.addEventListener('pointerleave', leave)
     row.addEventListener('pointerdown', down)
     row.addEventListener('pointermove', move)
-    window.addEventListener('blur', cancel)
-    window.addEventListener('pointerup', release)
-    window.addEventListener('pointercancel', release)
+    const stop = onRelease((e) => (e ? release(e) : cancel()))
     return () => {
       refresh.current = undefined
       media.removeEventListener('change', update)
@@ -232,9 +231,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       row.removeEventListener('pointerleave', leave)
       row.removeEventListener('pointerdown', down)
       row.removeEventListener('pointermove', move)
-      window.removeEventListener('blur', cancel)
-      window.removeEventListener('pointerup', release)
-      window.removeEventListener('pointercancel', release)
+      stop()
       window.clearTimeout(hide)
       observer?.disconnect()
       cancelAnimationFrame(frame)

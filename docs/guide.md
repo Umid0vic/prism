@@ -36,7 +36,7 @@ Choose **Inspect** in the header, then select a highlighted control. Inspect rea
 | Path                  | Contents                                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `/lens`               | Drag a continuous lens across a sharp horizon. Isolate blur, refraction, reflections and foreground controls. |
-| `/components`         | Filterable catalog of 25 live React examples                                                                  |
+| `/components`         | Filterable catalog of 26 live React examples                                                                  |
 | `/docs`               | Installation instructions and local npm archives for both platforms                                           |
 | `/docs/optics`        | Optical settings, defaults and fallbacks                                                                      |
 | `/docs/accessibility` | Motion, contrast, keyboard and screen reader guidance                                                         |
@@ -136,11 +136,50 @@ export function Example() {
 | Group      | Exports and usage                                                                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Surfaces   | `GlassScene`, `Glass`, `Card`. Use `radius`, `optics`, `mode` and optional `sampleAt={[x,y]}` on surfaces. The sample is a top-left position in viewport coordinates on web and scene coordinates on native.       |
-| Actions    | `Button`, `IconButton`. Supply `aria-label` on web and `accessibilityLabel` on native for an icon-only action.                                                                                                     |
+| Actions    | `ButtonGroup`, `Button`, `IconButton`. Supply `aria-label` on web and `accessibilityLabel` on native for an icon-only action.                                                                                                     |
 | Input      | `Slider`, `Switch`, `TextField`. The slider and switch accept a label and an `onChange` callback with the next value. The web switch uses `checked`, native uses `value`. Text fields accept platform input props. |
 | Navigation | `SegmentedControl`, `TabBar`, `Dock`. Pass `label`, `value`, `onChange` and `items` with unique string values, labels and optional icons. Selection is controlled.                                                 |
 | Overlays   | `Dialog`, `Sheet`, `Menu`, `Popover`, `Alert`, `ActionSheet`. See [Panels](#panels) for trigger and dismissal options.                                                        |
 | Feedback   | `Badge`, `Progress` with a label and 0–1 value, `Toast` with optional `onDismiss` and duration in ms. Set duration to 0 for manual dismissal.                                                                      |
+
+### Button groups
+
+Open the [button group example](https://prism.osmans.app/docs/button-group).
+For the native example, select **Panels** in the Expo app.
+Press the center button and drag toward the plus sign.
+Release the button. The glass returns to its initial position.
+
+Use `ButtonGroup` for one horizontal row of separate controls.
+Give the group a label. Put each `Button` or `IconButton` directly in the group.
+Use `Toolbar` for one common glass surface.
+
+```tsx
+import { useState } from 'react'
+import { ButtonGroup, Button, IconButton } from '@prism-glass/react'
+import '@prism-glass/react/glass.css'
+
+export function Zoom() {
+  const [zoom, setZoom] = useState(100)
+  return (
+    <ButtonGroup label="Photo zoom">
+      <IconButton aria-label="Reduce zoom" disabled={zoom <= 25}
+        onClick={() => setZoom(zoom - 25)}>−</IconButton>
+      <Button onClick={() => setZoom(100)}>{zoom}%</Button>
+      <IconButton aria-label="Increase zoom" disabled={zoom >= 200}
+        onClick={() => setZoom(zoom + 25)}>+</IconButton>
+    </ButtonGroup>
+  )
+}
+```
+
+For React Native, select **Code** and **React Native** in the example.
+The native code uses `onPress` and `accessibilityLabel`.
+Both examples include the setup for an image scene.
+
+The glass and the label move together. Each button keeps its original tap area.
+A drag does not transfer the action to the next button.
+On the web, use Tab to move focus. Press Space or Enter to activate a button.
+The group disables motion when you select reduced motion.
 
 ### Panels
 
@@ -240,7 +279,7 @@ npm run portable
 npm pack --workspace packages/core --workspace packages/react --workspace packages/native
 ```
 
-The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 50 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
+The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 52 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
 
 The libraries emit ESM and declarations under packages/*/dist. The web build goes to apps/web/dist and the optional self-contained HTML to dist/Liquid-Glass.html. The Expo export in apps/mobile/dist contains Hermes bytecode and assets for both platforms. It needs a compatible native runtime. Native compilation, device performance, accessibility and appearance on iOS 26, earlier iOS and Android devices should be checked before release.
 

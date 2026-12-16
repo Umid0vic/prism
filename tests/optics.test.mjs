@@ -269,3 +269,16 @@ test('panels stay inside the viewport and return to the source rect', () => {
   }
   assert.equal(panelFrame('actions', view, size).y, 372)
 })
+
+test('button response mirrors the drag and stops beyond its radius', async () => {
+  const { buttonResponse } = await import('@prism-glass/core')
+  const source = { x: 0, y: 0, width: 80, height: 44 }
+  const pull = { source, dx: 60, dy: 0, pressed: true }
+  const right = buttonResponse({ ...source, x: 92 }, pull)
+  const left = buttonResponse({ ...source, x: -92 }, { ...pull, dx: -60 })
+  assert.equal(right.x, -left.x)
+  assert.ok(right.x > 10 && right.light > 0)
+  assert.ok(buttonResponse(source, pull).sx > buttonResponse(source, pull).sy)
+  assert.equal(buttonResponse({ ...source, x: 250 }, pull).x, 0)
+  assert.deepEqual(buttonResponse(source, null), { x: 0, y: 0, sx: 1, sy: 1, light: 0 })
+})

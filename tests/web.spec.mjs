@@ -143,10 +143,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.5.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.6.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.5.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.6.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -173,7 +173,7 @@ test('catalog filters, compact navigation and page links work on mobile', async 
   await page.goto('/')
   await click(page, 'Menu')
   await page.getByRole('link', { name: 'Components', exact: true }).click()
-  await expect(page.locator('.example-tile')).toHaveCount(25)
+  await expect(page.locator('.example-tile')).toHaveCount(26)
   await click(page, 'Overlays')
   await expect(page.locator('.example-tile')).toHaveCount(6)
   await click(page, 'Open sheet')
@@ -583,4 +583,103 @@ test('sheet reverses mid-flight, then scrolls content independently of its handl
     }),
   ).toBe(500)
   expect(await grip.boundingBox()).toEqual(before)
+})
+
+test('button group separates visual faces and keeps hit targets stable', async ({ page }) => {
+  await page.goto('/docs/button-group')
+  const row = page.locator('.pg-group')
+  const center = row.getByRole('button', { name: 'Actual size' })
+  const plus = row.getByRole('button', { name: 'Increase zoom' })
+  await expect(row.locator('canvas[data-ready]')).toHaveCount(3)
+  await center.scrollIntoViewIfNeeded()
+  const boxes = () =>
+    row.evaluate((node) =>
+      Array.from(node.querySelectorAll('button'), (button) => {
+        const face = button.querySelector('.pg-face').getBoundingClientRect()
+        const hit = button.getBoundingClientRect()
+        return {
+          offset: face.x + face.width / 2 - hit.x - hit.width / 2,
+          scale: face.width / hit.width,
+        }
+      }),
+    )
+  const initial = await center.boundingBox()
+  const x = initial.x + initial.width / 2,
+    y = initial.y + initial.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 64, y, { steps: 5 })
+  await expect.poll(async () => (await boxes())[2].offset).toBeGreaterThan(8)
+  const held = await boxes()
+  expect(held[0].offset).toBeLessThan(-1)
+  expect(held[1].scale).toBeGreaterThan(1.05)
+  expect(await center.boundingBox()).toEqual(initial)
+  await page.mouse.move(x - 64, y, { steps: 4 })
+  await expect.poll(async () => (await boxes())[0].offset).toBeLessThan(-8)
+  await page.mouse.up()
+  await expect(center).toHaveText('100%')
+  await expect
+    .poll(async () => Math.max(...(await boxes()).map((b) => Math.abs(b.offset))))
+    .toBeLessThan(0.02)
+  await plus.press('Space')
+  await expect(center).toHaveText('125%')
+  await center.focus()
+  await page.keyboard.down('Space')
+  await expect.poll(async () => (await boxes())[2].offset).toBeGreaterThan(2)
+  await page.keyboard.up('Space')
+  await expect(center).toHaveText('100%')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 35, y)
+  await expect.poll(async () => (await boxes())[1].scale).toBe(1)
+  await page.mouse.up()
+})
+
+test('touch cancellation releases the group and ignores secondary touches', async ({ page }) => {
+  await page.goto('/docs/button-group')
+  const item = page.getByRole('button', { name: 'Actual size' })
+  const face = item.locator('.pg-face')
+  const touch = {
+    pointerType: 'touch',
+    pointerId: 8,
+    isPrimary: true,
+    clientX: 80,
+    clientY: 120,
+    button: 0,
+  }
+  await item.dispatchEvent('pointerdown', touch)
+  await item.dispatchEvent('pointermove', { ...touch, clientX: 145 })
+  await item.dispatchEvent('pointerup', { ...touch, pointerId: 9, isPrimary: false })
+  await expect
+    .poll(() => face.evaluate((n) => new DOMMatrix(getComputedStyle(n).transform).m41))
+    .toBeGreaterThan(7)
+  await item.dispatchEvent('pointercancel', touch)
+  await expect(face).toHaveCSS('transform', 'none')
+})
+
+test('a late image decode cannot upload a detached preview', async ({ page }) => {
+  await page.addInitScript(() => {
+    const decode = HTMLImageElement.prototype.decode
+    const upload = WebGL2RenderingContext.prototype.texImage2D
+    window.pending = []
+    window.invalid = []
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this)
+      if (this.closest('.example-tile')) await new Promise((resolve) => window.pending.push(resolve))
+    }
+    WebGL2RenderingContext.prototype.texImage2D = function (...args) {
+      const img = args.at(-1)
+      if (img instanceof HTMLImageElement && (!img.isConnected || !img.complete || !img.naturalWidth))
+        window.invalid.push(img.src)
+      return upload.apply(this, args)
+    }
+  })
+  await page.goto('/components')
+  await page.waitForFunction(() => window.pending.length > 0)
+  await click(page, 'Overlays')
+  await expect(page.locator('.example-tile')).toHaveCount(6)
+  await page.evaluate(() => window.pending.splice(0).forEach((resolve) => resolve()))
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
+  expect(await page.evaluate(() => window.invalid)).toEqual([])
 })

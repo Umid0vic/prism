@@ -1,3 +1,5 @@
+import { useSharedValue, useDerivedValue, type SharedValue } from 'react-native-reanimated'
+import { Lamp } from './group.js'
 import {
   createContext,
   useCallback,
@@ -162,7 +164,9 @@ export function Glass({
   const ref = useRef<View>(null),
     frame = useRef(0)
   const [box, set] = useState<Rect | null>(null)
-  const [touch, light] = useState<[number, number] | null>(null)
+  const touch = useSharedValue<{ x: number; y: number; contact: number } | null>(null)
+  const external = useContext(Lamp)
+  const lamp = external ?? touch
   const reduced = useReducedMotion(),
     solid = useSolid() || mode === 'solid'
   const root = scene?.root,
@@ -210,47 +214,32 @@ export function Glass({
   )
   const system = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable()
   const shader = !nested && !solid && mode === 'liquid' && image ? effect() : null
+  const sample = box && sampleAt ? { ...box, x: sampleAt[0], y: sampleAt[1] } : box
   function background() {
     if (nested) return null
     if (solid) return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#26283c' }]} />
-    if (image && box && fit && (mode === 'blur' || shader)) {
-      const sample = sampleAt ? { ...box, x: sampleAt[0], y: sampleAt[1] } : box
-      const params = uniforms(
-        sample,
-        fit,
-        radius,
-        config,
-        touch ?? [box.width * 0.18, -50],
-        0,
-        touch ? 1 : 0,
-      )
-      return (
+    if (image && sample && fit && (mode === 'blur' || shader)) {
+      return shader ? (
+        <LiquidCanvas
+          shader={shader}
+          image={image}
+          fit={fit}
+          lamp={lamp}
+          reduced={reduced}
+          base={uniforms(sample, fit, radius, config, [sample.width * 0.18, -50])}
+        />
+      ) : (
         <Canvas style={StyleSheet.absoluteFill}>
-          {shader ? (
-            <Fill>
-              <Shader source={shader} uniforms={params}>
-                <ImageShader
-                  image={image}
-                  fit="fill"
-                  rect={Skia.XYWHRect(0, 0, fit.width, fit.height)}
-                  tx="clamp"
-                  ty="clamp"
-                  sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }}
-                />
-              </Shader>
-            </Fill>
-          ) : (
-            <Texture
-              image={image}
-              fit="fill"
-              x={fit.x - sample.x}
-              y={fit.y - sample.y}
-              width={fit.width}
-              height={fit.height}
-            >
-              <Blur blur={config.blur} mode="clamp" />
-            </Texture>
-          )}
+          <Texture
+            image={image}
+            fit="fill"
+            x={fit.x - sample.x}
+            y={fit.y - sample.y}
+            width={fit.width}
+            height={fit.height}
+          >
+            <Blur blur={config.blur} mode="clamp" />
+          </Texture>
         </Canvas>
       )
     }
@@ -278,15 +267,17 @@ export function Glass({
   }
   const rendered =
     !nested && !solid && ((shader && box && fit) || (system && mode !== 'blur' && !shader))
-  const generation = useRef(0)
+  const origin = useRef<{ id: string; x: number; y: number; left?: number; top?: number } | null>(null)
   const point: NonNullable<ViewProps['onTouchMove']> = (e) => {
-    if (!reduced && shader && box && ref.current) {
-      const { pageX, pageY } = e.nativeEvent
-      const id = ++generation.current
-      ref.current.measure((_x, _y, _w, _h, x, y) => {
-        if (generation.current === id) light([pageX - x, pageY - y])
-      })
-    }
+    const p = origin.current
+    if (!p || e.nativeEvent.identifier !== p.id) return
+    p.x = e.nativeEvent.pageX
+    p.y = e.nativeEvent.pageY
+    if (p.left != null && p.top != null) touch.value = { x: p.x - p.left, y: p.y - p.top, contact: 1 }
+  }
+  function clear() {
+    origin.current = null
+    touch.value = null
   }
   return (
     <View
@@ -306,7 +297,15 @@ export function Glass({
         onLayout?.(e)
       }}
       onTouchStart={(e) => {
-        point(e)
+        if (!reduced && shader && box && ref.current && !origin.current) {
+          const { pageX, pageY, identifier } = e.nativeEvent
+          const p = (origin.current = { id: identifier, x: pageX, y: pageY })
+          ref.current.measure((_x, _y, _w, _h, left, top) => {
+            if (origin.current !== p) return
+            Object.assign(p, { left, top })
+            touch.value = { x: p.x - left, y: p.y - top, contact: 1 }
+          })
+        }
         onTouchStart?.(e)
       }}
       onTouchMove={(e) => {
@@ -314,13 +313,11 @@ export function Glass({
         onTouchMove?.(e)
       }}
       onTouchEnd={(e) => {
-        generation.current++
-        light(null)
+        if (origin.current?.id === e.nativeEvent.identifier) clear()
         onTouchEnd?.(e)
       }}
       onTouchCancel={(e) => {
-        generation.current++
-        light(null)
+        clear()
         onTouchCancel?.(e)
       }}
     >
@@ -353,5 +350,43 @@ export function Glass({
 export function Card(props: GlassProps) {
   return (
     <Glass {...props} style={[{ boxShadow: '0 10px 24px -8px rgba(4,10,26,0.28)' }, props.style]} />
+  )
+}
+
+// Mount the worklet with a complete uniform set before Skia draws its first frame.
+function LiquidCanvas({
+  shader,
+  image,
+  fit,
+  lamp,
+  reduced,
+  base,
+}: {
+  shader: SkRuntimeEffect
+  image: SkImage
+  fit: Size
+  lamp: SharedValue<{ x: number; y: number; contact: number } | null>
+  reduced: boolean
+  base: ReturnType<typeof uniforms>
+}) {
+  const params = useDerivedValue(() => {
+    const p = reduced ? null : lamp.value
+    return p ? { ...base, lamp: [p.x, p.y], contact: p.contact } : base
+  })
+  return (
+    <Canvas style={StyleSheet.absoluteFill}>
+      <Fill>
+        <Shader source={shader} uniforms={params}>
+          <ImageShader
+            image={image}
+            fit="fill"
+            rect={Skia.XYWHRect(0, 0, fit.width, fit.height)}
+            tx="clamp"
+            ty="clamp"
+            sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }}
+          />
+        </Shader>
+      </Fill>
+    </Canvas>
   )
 }

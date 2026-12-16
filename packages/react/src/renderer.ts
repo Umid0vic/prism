@@ -1,3 +1,4 @@
+import { track } from './input.js'
 import { cover, fragment, vertex, spring, uniforms, type Optics } from '@prism-glass/core'
 
 type Lens = {
@@ -51,6 +52,10 @@ function pipeline(image: HTMLImageElement) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+  if (gl.getError() !== gl.NO_ERROR) {
+    gl.deleteTexture(texture)
+    return null
+  }
   gl.generateMipmap(gl.TEXTURE_2D)
   if (gl.getError() !== gl.NO_ERROR) {
     gl.deleteTexture(texture)
@@ -73,10 +78,17 @@ function pipeline(image: HTMLImageElement) {
   }
   return {
     buffer,
+    fit() {
+      const viewport = image.getBoundingClientRect()
+      const fit = cover({ width: image.naturalWidth, height: image.naturalHeight }, viewport)
+      fit.x += viewport.x
+      fit.y += viewport.y
+      return fit
+    },
     dispose() {
       gl.deleteTexture(texture)
     },
-    paint(lens: Lens, light: [number, number], pressure: number) {
+    paint(lens: Lens, light: [number, number], pressure: number, fit: ReturnType<typeof cover>) {
       const { canvas, settings, radius, fixedSample } = lens
       const bounds = canvas.getBoundingClientRect()
       const angle = (Number(canvas.parentElement?.dataset.tilt ?? 0) * Math.PI) / 180
@@ -92,10 +104,6 @@ function pipeline(image: HTMLImageElement) {
       }
       if (!box.width || !box.height || box.bottom < -180 || box.top > innerHeight + 180) return
       gl.bindTexture(gl.TEXTURE_2D, texture)
-      const viewport = image.getBoundingClientRect()
-      const fit = cover({ width: image.naturalWidth, height: image.naturalHeight }, viewport)
-      fit.x += viewport.x
-      fit.y += viewport.y
       const area = fixedSample
         ? { x: fixedSample[0], y: fixedSample[1], width: box.width, height: box.height }
         : box
@@ -134,7 +142,9 @@ function pipeline(image: HTMLImageElement) {
       }
       const scale = Math.min(devicePixelRatio, 2, 2048 / Math.max(box.width, box.height))
       // Keep the backing store stable as the panel transforms. Sample its current screen rect.
-      const panel = surface.parentElement?.classList.contains('pg-dialog')
+      const panel =
+        surface.classList.contains('pg-button-surface') ||
+        surface.parentElement?.classList.contains('pg-dialog')
       const w = Math.min(2048, Math.ceil((panel ? canvas.offsetWidth : box.width) * scale)),
         h = Math.min(2048, Math.ceil((panel ? canvas.offsetHeight : box.height) * scale))
       // Grow only. All lenses share one context and one texture per scene.
@@ -187,14 +197,18 @@ export class SceneRenderer {
     this.y = spring(this.y, this.ty, dt)
     const target = this.held ? 1 : 0
     this.press = spring(this.press, target, dt, 520, 32)
+    const fit = this.pipe?.fit()
+    if (!fit) return
     for (const lens of this.lenses) {
       const surface = lens.canvas.parentElement
       if (!this.full && (!surface || !this.dirty.has(surface))) continue
-      const owner = surface?.classList.contains('pg-button-surface') ? surface.parentElement : surface
+      const owner = surface?.classList.contains('pg-button-surface')
+        ? surface.closest('button')
+        : surface
       const active = owner?.contains(this.held) || (!this.held && lens.canvas.dataset.pressed)
       if (active && this.press.position > 0) lens.canvas.dataset.pressed = 'true'
       else if (lens.canvas.dataset.pressed) delete lens.canvas.dataset.pressed
-      this.pipe?.paint(lens, [this.x.position, this.y.position], active ? this.press.position : 0)
+      this.pipe?.paint(lens, [this.x.position, this.y.position], active ? this.press.position : 0, fit)
     }
     this.full = false
     this.dirty.clear()
@@ -224,38 +238,29 @@ export class SceneRenderer {
     this.tx = this.x.position = innerWidth * 0.32
     this.ty = this.y.position = 0
     const media = matchMedia('(prefers-reduced-motion: reduce)')
-    const move = (e: PointerEvent) => {
-      if (local) {
-        const r = image.getBoundingClientRect()
-        if (
-          e.clientX < r.left - 80 ||
-          e.clientX > r.right + 80 ||
-          e.clientY < r.top - 80 ||
-          e.clientY > r.bottom + 80
-        )
-          return
+    const reset = () => {
+      if (!media.matches && !this.held && this.tx === innerWidth * 0.32 && this.ty === 0) return
+      this.held = null
+      this.tx = innerWidth * 0.32
+      this.ty = 0
+      if (media.matches) {
+        this.x = { position: this.tx, velocity: 0 }
+        this.y = this.press = { position: 0, velocity: 0 }
       }
-      if (media.matches) return
+      this.invalidate()
+    }
+    const root = image.parentElement!
+    const stop = track(root, (e) => {
+      if (!e) return reset()
+      if (media.matches || !(e.target instanceof Element)) return
+      if (!this.held && e.target.closest('[data-pg-scene]') !== root) return
+      if (e.type === 'pointerdown') this.held = e.target
+      if (e.type === 'pointermove' && e.clientX === this.tx && e.clientY === this.ty) return
       this.tx = e.clientX
       this.ty = e.clientY
       this.invalidate()
-    }
-    const down = (e: PointerEvent) => {
-      if (
-        media.matches ||
-        !e.isPrimary ||
-        !(e.target instanceof Element) ||
-        !image.parentElement?.contains(e.target)
-      )
-        return
-      this.held = e.target
-      move(e)
-    }
-    const up = () => {
-      if (!this.held) return
-      this.held = null
-      this.invalidate()
-    }
+    })
+    media.addEventListener('change', reset)
     const hide = () => {
       for (const { canvas } of this.lenses) delete canvas.dataset.ready
     }
@@ -263,19 +268,36 @@ export class SceneRenderer {
       e.preventDefault()
       hide()
     }
-    const load = () => {
-      if (!image.naturalWidth || this.pipe) return
+    let generation = 0
+    let decoding = false
+    const load = async () => {
+      if (!visible || !image.complete || !image.naturalWidth || this.pipe || decoding) return
+      const token = generation
+      decoding = true
       try {
+        await image.decode()
+        if (
+          token !== generation ||
+          !image.isConnected ||
+          !image.complete ||
+          !image.naturalWidth ||
+          !image.naturalHeight
+        )
+          return
         this.pipe = pipeline(image)
       } catch {
-        hide()
+        if (token === generation) hide()
         return
+      } finally {
+        if (token === generation) decoding = false
       }
       this.pipe?.buffer.addEventListener('webglcontextlost', lost)
       this.pipe?.buffer.addEventListener('webglcontextrestored', restore)
       this.invalidate()
     }
     const release = () => {
+      generation++
+      decoding = false
       this.pipe?.buffer.removeEventListener('webglcontextlost', lost)
       this.pipe?.buffer.removeEventListener('webglcontextrestored', restore)
       this.pipe?.dispose()
@@ -306,11 +328,6 @@ export class SceneRenderer {
     observer?.observe(image)
     image.addEventListener('load', start)
     if (image.complete) start()
-    window.addEventListener('pointerdown', down, { passive: true })
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-    window.addEventListener('blur', up)
-    window.addEventListener('pointermove', move, { passive: true })
     window.addEventListener('resize', this.invalidate)
     if (!local) window.addEventListener('scroll', this.invalidate, true)
     return () => {
@@ -319,11 +336,8 @@ export class SceneRenderer {
       resize?.disconnect()
       this.held = null
       this.press = { position: 0, velocity: 0 }
-      window.removeEventListener('pointerdown', down)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-      window.removeEventListener('blur', up)
-      window.removeEventListener('pointermove', move)
+      stop()
+      media.removeEventListener('change', reset)
       window.removeEventListener('resize', this.invalidate)
       window.removeEventListener('scroll', this.invalidate, true)
       cancelAnimationFrame(this.frame)

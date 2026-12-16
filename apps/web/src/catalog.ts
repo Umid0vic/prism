@@ -103,6 +103,18 @@ export const catalog = [
     ],
   ),
   entry(
+    'button-group',
+    'Button group',
+    'Actions',
+    'alps',
+    'Hold the center button and drag toward a neighbor. The glass stretches and the other buttons move apart.',
+    'Use a row of direct Button or IconButton children. Each button keeps its original tap area.',
+    [
+      ['label', 'string', 'Accessible name for the group.'],
+      ['children', 'ReactNode', 'Buttons and icon buttons.'],
+    ],
+  ),
+  entry(
     'slider',
     'Slider',
     'Inputs',
@@ -381,4 +393,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.5.0'
+export const version = '1.6.0'
