@@ -6,7 +6,46 @@ void main(){
   uv=vec2(p.x,1.-p.y);
   gl_Position=vec4(p*2.-1.,0.,1.);
 }`
-const model = `
+const group = `uniform vec4 cells[8];
+uniform float heat[8], cellCount;
+
+// Blend the two closest capsule fields. The derivative of the smooth
+// maximum also gives the weights for the normal and the optical center.
+vec3 groupField(vec2 p, inout vec2 mid, inout vec2 q, inout float glow){
+  vec3 a=vec3(0.,0.,-100000.), b=a;
+  vec4 first=vec4(0.), second=first;
+  float hot=0., warm=0.;
+  for(int i=0;i<8;i++){
+    vec4 box=cells[i];
+    if(float(i)<cellCount && box.z>0.){
+      float r=min(box.z,box.w);
+      vec2 arm=box.zw-r;
+      vec2 v=p-box.xy;
+      v-=clamp(v,-arm,arm);
+      float len=length(v);
+      vec3 field=vec3(v/max(.001,len),r-len);
+      if(field.z>a.z){
+        b=a; second=first; warm=hot;
+        a=field; first=box; hot=heat[i];
+      }else if(field.z>b.z){
+        b=field; second=box; warm=heat[i];
+      }
+    }
+  }
+  // Heat below the press threshold (hover or passive motion) cannot
+  // fuse a second pair. At half weight the extra depth is k/4.
+  float k=max(.001,min(20.,min(first.w,second.w))*smoothstep(.59,1.,max(hot,warm)));
+  float t=max(0.,.5-.5*(a.z-b.z)/k);
+  vec4 optical=mix(first,second,t);
+  mid=optical.zw;
+  q=p-optical.xy;
+  glow=mix(hot,warm,t);
+  vec2 n=mix(a.xy,b.xy,t);
+  return vec3(n/max(.55,length(n)),mix(a.z,b.z,t)+k*t*(1.-t));
+}
+`
+function model(row: boolean) {
+  return `
 uniform vec2 extent, origin, span, lamp, axis;
 uniform float corner, strength, splitRGB, haze, shine, automatic, depth, zoom, contact;
 
@@ -53,21 +92,26 @@ float snell(float s){
   return s*(ct-ci)/(ci*ct+s*s);
 }
 
+${row ? group : ''}
 vec4 lens(vec2 p){
   vec2 mid=extent*.5;
-  float size=min(mid.x,mid.y);
+
   vec2 q=p-mid;
-  vec3 field=profile(q,mid);
+  float glow=contact;
+  vec3 field;
+  ${row ? 'if(cellCount>0.) field=groupField(p,mid,q,glow); else' : ''}
+  field=profile(q,mid);
+  float size=min(mid.x,mid.y);
   float mask=smoothstep(-.40,.40,field.z);
   if(mask<=0.) return vec4(0.);
   float d=max(0.,field.z);
   vec2 n=field.xy;
   vec2 normal=world(n);
-  vec2 center=origin+mid;
+  vec2 center=origin+(p-q);
   vec2 local=world(q);
-  vec2 L=lamp-mid-local;
+  vec2 L=lamp-(p-q)-local;
   float nearLight=exp(-length(L)/max(38.,size*.85));
-  float lift=contact*(.38+.62*nearLight);
+  float lift=glow*(.38+.62*nearLight);
   float scale=smoothstep(14.,156.,size);
 
   // The face has a shallow curvature. A steeper meniscus at the edge
@@ -82,6 +126,7 @@ vec4 lens(vec2 p){
   float travel=strength*bend*(1.08+.60*depth)*thickness*(1.+.14*lift);
   vec2 face=q/max(mid,vec2(.01));
   vec2 direction=normal*.16+world(face*(.86+.25*n.yx*n.yx));
+  ${row ? 'if(cellCount>0.) direction=normal*.72;' : ''}
   vec2 samplePos=center+local/(1.+strength*(zoom+.045*lift))-direction*travel;
 
   // A clear rim and progressively softer substrate. Limit the scattering
@@ -136,10 +181,20 @@ vec4 lens(vec2 p){
   color*=1.-exposure*shadow*(.26*line+.048*sine);
   color=mix(color,vec3(.98,.99,1.),clamp(exposure*energy*(line+.47*rim),0.,1.));
   color+=exposure*(vec3(.78,.89,1.)*sine*(.105*spec+.14*spot+.024+.038*abs(normal.x))+
-          (.080+.13*contact)*nearLight*nearLight*(1.-.52*scale));
+          (.080+.13*glow)*nearLight*nearLight*(1.-.52*scale));
+  ${
+    row
+      ? `if(cellCount>0.){
+    color=mix(color,vec3(1.),.06+.20*glow);
+    // Keep white glyphs legible on a bright scene without flattening the rim.
+    color*=1.-automatic*(1.-line)*.32*smoothstep(.32,.90,luma(color));
+  }`
+      : ''
+  }
   return vec4(clamp(color,0.,1.)*mask,mask);
 }
 `
+}
 export const fragment = `#version 300 es
 precision highp float;
 uniform sampler2D scene;
@@ -158,9 +213,10 @@ vec3 diffuse(vec2 p,float r){
   return (sourceAt(p,r)*2.+sourceAt(p-a,r)+sourceAt(p+a,r)+
           sourceAt(p-b,r)+sourceAt(p+b,r))/6.;
 }
-${model}
+${model(true)}
 void main(){ result=lens(uv*extent); }`
-export const sksl = `
+function skia(row: boolean) {
+  return `
 uniform shader scene;
 float3 sourceAt(float2 p,float r){return scene.eval(p).rgb;}
 // The image child can lack mipmaps. Use a denser kernel in Skia.
@@ -174,5 +230,8 @@ float3 diffuse(float2 p,float r){
   }
   return c/21.;
 }
-${model.replaceAll('vec2', 'float2').replaceAll('vec3', 'float3').replaceAll('vec4', 'float4')}
+${model(row).replaceAll('vec2', 'float2').replaceAll('vec3', 'float3').replaceAll('vec4', 'float4')}
 half4 main(float2 p){return half4(lens(p));}`
+}
+export const sksl = skia(false)
+export const groupSksl = skia(true)

@@ -282,3 +282,52 @@ test('button response mirrors the drag and stops beyond its radius', async () =>
   assert.equal(buttonResponse({ ...source, x: 250 }, pull).x, 0)
   assert.deepEqual(buttonResponse(source, null), { x: 0, y: 0, sx: 1, sy: 1, light: 0 })
 })
+
+test('Skia joins only the pressed pair and preserves a clear gap at rest', async () => {
+  const { groupUniforms, groupSksl } = await import('@prism-glass/core')
+  const k = await CanvasKitInit()
+  const effect = k.RuntimeEffect.Make(groupSksl, (msg) => assert.fail(msg))
+  const width = 216,
+    height = 80
+  const info = {
+    width,
+    height,
+    colorType: k.ColorType.RGBA_8888,
+    alphaType: k.AlphaType.Premul,
+    colorSpace: k.ColorSpace.SRGB,
+  }
+  const image = k.MakeImage(info, new Uint8Array(width * height * 4).fill(180), width * 4)
+  const child = image.makeShaderOptions(
+    k.TileMode.Clamp,
+    k.TileMode.Clamp,
+    k.FilterMode.Linear,
+    k.MipmapMode.None,
+  )
+  const surface = k.MakeSurface(width, height),
+    paint = new k.Paint()
+  const box = { width, height, x: 0, y: 0 }
+  const draw = (light, gap = 6) => {
+    const faces = [
+      { x: 4, y: 10, width: 74, height: 60, light },
+      { x: 78 + gap, y: 15, width: 57, height: 50, light: 0.25 },
+      { x: 145 + gap, y: 15, width: 60, height: 50, light: 0.1 },
+    ]
+    const u = { ...uniforms(box, box, 999, defaults, [40, 40]), ...groupUniforms(faces) }
+    const shader = effect.makeShaderWithChildren(Object.values(u).flat(), [child])
+    paint.setShader(shader)
+    surface.getCanvas().clear(k.TRANSPARENT)
+    surface.getCanvas().drawPaint(paint)
+    surface.flush()
+    const bytes = surface.getCanvas().readPixels(0, 0, info)
+    shader.delete()
+    return (x, y) => bytes[(y * width + x) * 4 + 3]
+  }
+  assert.equal(draw(0)(81, 40), 0)
+  assert.equal(draw(0.32)(81, 40), 0)
+  assert.equal(draw(1, 14)(85, 40), 0)
+  const held = draw(1)
+  for (let x = 40; x <= 110; x++) assert.equal(held(x, 40), 255)
+  assert.equal(held(81, 24), 0)
+  assert.equal(held(146, 40), 0)
+  for (const obj of [paint, surface, child, image, effect]) obj.delete()
+})

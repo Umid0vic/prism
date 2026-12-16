@@ -1079,3 +1079,19 @@ button.pg-list:focus-visible {
   background: linear-gradient(160deg, #fff4, transparent 80%);
   opacity: var(--pg-contact, 0);
 }
+
+.pg-group > canvas {
+  position: absolute;
+  pointer-events: none;
+  visibility: hidden;
+}
+.pg-group > canvas[data-ready] {
+  visibility: visible;
+}
+.pg-group:has(> canvas[data-ready]) > button > .pg-face {
+  background: transparent;
+}
+.pg-group:has(> canvas[data-ready]) > button > .pg-face > .pg-button-surface,
+.pg-group:has(> canvas[data-ready]) > button > .pg-face:after {
+  display: none;
+}

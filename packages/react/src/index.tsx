@@ -1,6 +1,7 @@
 'use client'
 import {
   Children,
+  isValidElement,
   Fragment,
   useLayoutEffect,
   createContext,
@@ -21,6 +22,7 @@ import type { PanelKind } from '@prism-glass/core'
 import { createPortal } from 'react-dom'
 import {
   defaults,
+  groupLimit,
   optics,
   materialOptics,
   type Material,
@@ -310,8 +312,26 @@ function usePress() {
     state.frame = requestAnimationFrame(step)
   }
 }
-export function ButtonGroup(props: { label: string; children: ReactNode }) {
-  return <Group {...props} repaint={useContext(Context).scene?.repaint} />
+export function ButtonGroup(props: { label: string; gap?: number; children: ReactNode }) {
+  const { scene, settings, inside } = useContext(Context)
+  const buttons = Children.toArray(props.children)
+  const shared =
+    scene &&
+    !inside &&
+    buttons.length >= 2 &&
+    buttons.length <= groupLimit &&
+    buttons.every(
+      (item) =>
+        isValidElement<ButtonProps>(item) &&
+        (item.type === Button || item.type === IconButton) &&
+        !item.props.disabled &&
+        (item.props.variant ?? 'glass') === 'glass' &&
+        (item.props.mode ?? 'liquid') === 'liquid' &&
+        item.props.material !== 'clear' &&
+        !item.props.optics &&
+        item.props.radius == null,
+    )
+  return <Group {...props} scene={scene} settings={shared ? settings : undefined} />
 }
 export type ButtonProps = ComponentProps<'button'> & GlassOptions & { variant?: ButtonVariant }
 export function Button({
@@ -325,14 +345,14 @@ export function Button({
   style,
   ...props
 }: ButtonProps) {
+  const grouped = useContext(Grouped)
   const { inside, vars, layer } = useLens(
     radius,
-    variant === 'plain' ? 'solid' : mode,
+    grouped === 'shared' || variant === 'plain' ? 'solid' : mode,
     config,
     undefined,
     material,
   )
-  const grouped = useContext(Grouped)
   const animate = usePress()
   const press = grouped ? () => {} : animate
   const pressedScale = variant === 'glass' && !inside ? 1.07 : 0.95

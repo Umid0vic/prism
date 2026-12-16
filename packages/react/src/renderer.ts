@@ -1,8 +1,17 @@
 import { track } from './input.js'
-import { cover, fragment, vertex, spring, uniforms, type Optics } from '@prism-glass/core'
+import {
+  groupUniforms,
+  cover,
+  fragment,
+  vertex,
+  spring,
+  uniforms,
+  type Optics,
+} from '@prism-glass/core'
 
 type Lens = {
   canvas: HTMLCanvasElement
+  group?: boolean
   radius: number
   settings: Optics
   fixedSample?: [number, number]
@@ -119,6 +128,20 @@ function pipeline(image: HTMLImageElement) {
         angle,
         pressure,
       )
+      const row = lens.group
+        ? groupUniforms(
+            Array.from(surface.querySelectorAll<HTMLElement>(':scope > button > .pg-face'), (face) => {
+              const rect = face.getBoundingClientRect()
+              return {
+                x: rect.x - box.x,
+                y: rect.y - box.y,
+                width: rect.width,
+                height: rect.height,
+                light: Number(face.style.getPropertyValue('--pg-contact')),
+              }
+            }),
+          )
+        : { cellCount: 0 }
       if (surface.classList.contains('pg')) {
         let total = 0,
           squared = 0
@@ -151,10 +174,12 @@ function pipeline(image: HTMLImageElement) {
       if (buffer.width < w) buffer.width = w
       if (buffer.height < h) buffer.height = h
       gl.viewport(0, 0, w, h)
-      for (const [key, value] of Object.entries({ ...values, sceneSize: values.span })) {
+      for (const [key, value] of Object.entries({ ...values, ...row, sceneSize: values.span })) {
         if (!locations.has(key)) locations.set(key, gl.getUniformLocation(program, key))
         const location = locations.get(key) ?? null
         if (typeof value === 'number') gl.uniform1f(location, value)
+        else if (key === 'cells') gl.uniform4fv(location, value)
+        else if (key === 'heat') gl.uniform1fv(location, value)
         else gl.uniform2fv(location, value)
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3)

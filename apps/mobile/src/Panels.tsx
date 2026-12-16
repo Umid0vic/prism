@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { Calendar, Image, Type } from 'lucide-react-native'
+import { Heart, Bookmark, Star, X, Calendar, Image, Type } from 'lucide-react-native'
 import {
   ActionSheet,
   ButtonGroup,
@@ -25,6 +25,7 @@ export function Panels() {
     details = useOverlay(),
     sheet = useOverlay(),
     dialog = useOverlay()
+  const [marked, mark] = useState<string[]>([])
   const [zoom, setZoom] = useState(100)
   const [sort, select] = useState('Date')
   const [favorite, save] = useState(false)
@@ -47,6 +48,31 @@ export function Panels() {
   )
   return (
     <View style={{ gap: 24, alignItems: 'center' }}>
+      <ButtonGroup label="Photo tools" gap={10}>
+        {(
+          [
+            ['heart', Heart, 60.67, 48],
+            ['bookmark', Bookmark, 57.33, 50.67],
+            ['star', Star, 62, 50.67],
+            ['Clear marks', X, 57.33, 46],
+          ] as const
+        ).map(([name, Icon, width, height]) => {
+          const selected = marked.includes(name)
+          return (
+            <IconButton
+              key={name}
+              accessibilityLabel={name}
+              accessibilityState={{ selected }}
+              style={{ width, height }}
+              onPress={() =>
+                mark(Icon === X ? [] : selected ? marked.filter((i) => i !== name) : [...marked, name])
+              }
+            >
+              <Icon size={20} color="white" fill={selected ? 'white' : 'transparent'} />
+            </IconButton>
+          )
+        })}
+      </ButtonGroup>
       <ButtonGroup label="Photo zoom">
         <IconButton
           accessibilityLabel="Reduce zoom"

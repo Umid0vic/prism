@@ -119,14 +119,25 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
           ${press}={() => setZoom(zoom + 25)}>+</IconButton>
       </ButtonGroup>`
       break
-    case 'button':
     case 'icon-button': {
-      const icon = id === 'icon-button'
+      deps.add('ButtonGroup')
+      const pressed = (key: string) =>
+        native ? `accessibilityState={{ selected: ${key} }}` : `aria-pressed={${key}}`
+      state = 'const [liked, like] = useState(false)\n  const [saved, save] = useState(false)'
+      body = `<ButtonGroup label="Photo tools" gap={10}>
+        <IconButton ${label}="Like photo" ${pressed('liked')}
+          style={{width: 61, height: 48}} ${press}={() => like(!liked)}>{liked ? '♥' : '♡'}</IconButton>
+        <IconButton ${label}="Bookmark" ${pressed('saved')}
+          style={{width: 57, height: 51}} ${press}={() => save(!saved)}>{saved ? '★' : '☆'}</IconButton>
+      </ButtonGroup>`
+      break
+    }
+    case 'button': {
       state = 'const [saved, setSaved] = useState(false)'
       const aria = native ? 'accessibilityState={{ selected: saved }}' : 'aria-pressed={saved}'
-      body = `<${name} ${label}="${icon ? 'Bookmark' : 'Favorite'}" ${aria}
+      body = `<${name} ${label}="Favorite" ${aria}
         ${press}={() => setSaved(!saved)}>
-        {saved ? '${icon ? '★' : 'Favorited'}' : '${icon ? '☆' : 'Favorite'}'}
+        {saved ? 'Favorited' : 'Favorite'}
       </${name}>`
       break
     }

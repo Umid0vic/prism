@@ -1,4 +1,5 @@
-export { fragment, sksl, vertex } from './shader.js'
+export { groupUniforms, groupInset, groupLimit, type GlassFace } from './group.js'
+export { fragment, sksl, groupSksl, vertex } from './shader.js'
 
 /** Unitless strengths are normalized to [0,1]. Blur is in logical pixels. */
 export interface Optics {
@@ -201,10 +202,10 @@ export function buttonResponse(cell: Rect, touch: ButtonContact | null) {
   if (Math.abs(distance) < 0.5) {
     // Limit the growth of wide labels. Preserve volume across the shorter axis.
     const stretch = Math.abs(pull) - Math.abs(rise)
-    const lift = pressed ? 0.085 : 0.035
+    const lift = pressed ? 0.235 : 0.035
     return {
       x: 11 * power * pull,
-      y: power * (8 * rise - 2),
+      y: power * (8 * rise - (pressed ? 0 : 2)),
       sx: 1 + (lift + 0.06 * power * stretch) * Math.min(1, 68 / cell.width),
       sy: 1 + lift - 0.06 * power * stretch,
       light: power,
@@ -215,7 +216,7 @@ export function buttonResponse(cell: Rect, touch: ButtonContact | null) {
   const reach = Math.max(0, 1 - gap / 130)
   const proximity = reach * reach * power
   const approach = Math.max(0, side * pull)
-  const push = proximity * (3.8 + 12 * approach)
+  const push = proximity * (3 + 11 * approach)
   return {
     x: side * push,
     y: proximity * (2 * rise - 0.6),

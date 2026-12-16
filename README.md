@@ -9,6 +9,7 @@
 
 [![A glass Prism logo refracts a snow-covered mountain on the Prism website](docs/prism.jpg)](https://prism.osmans.app)
 
+Press the heart in the [icon example](https://prism.osmans.app/docs/icon-button). The glass joins the bookmark.
 Try the [button group](https://prism.osmans.app/docs/button-group). Hold the center button and drag toward a neighbor.
 
 Drag the lens across the horizon in the [lens study](https://prism.osmans.app/lens).

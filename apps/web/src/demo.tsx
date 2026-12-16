@@ -71,6 +71,7 @@ function Control({ id }: { id: Id }) {
     [amount, adjust] = useState(65),
     [value, select] = useState('Week'),
     [text, type] = useState('')
+  const [liked, like] = useState(false)
   const [zoom, setZoom] = useState(100)
   const [guests, setGuests] = useState(2)
   const [page, go] = useState('Home')
@@ -240,14 +241,24 @@ function Control({ id }: { id: Id }) {
       )
     case 'icon-button':
       return (
-        <IconButton
-          className="save"
-          aria-label="Bookmark"
-          aria-pressed={active}
-          onClick={() => toggle(!active)}
-        >
-          <Bookmark fill={active ? 'white' : 'none'} />
-        </IconButton>
+        <ButtonGroup label="Photo tools" gap={10}>
+          <IconButton
+            aria-label="Like photo"
+            aria-pressed={liked}
+            onClick={() => like(!liked)}
+            style={{ width: 60.67, height: 48 }}
+          >
+            <Heart size={20} fill={liked ? 'white' : 'none'} />
+          </IconButton>
+          <IconButton
+            style={{ width: 57.33, height: 50.67 }}
+            aria-label="Bookmark"
+            aria-pressed={active}
+            onClick={() => toggle(!active)}
+          >
+            <Bookmark size={20} fill={active ? 'white' : 'none'} />
+          </IconButton>
+        </ButtonGroup>
       )
     case 'segmented-control':
       return (

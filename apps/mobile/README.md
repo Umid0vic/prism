@@ -26,7 +26,7 @@ After a change to a package, run `npm run libs` from the repository root.
 | [App](src/App.tsx) | A single `GlassScene` supplies the background for the top bar, the selected screen, and the bottom tab bar. |
 | [Timer](src/Timer.tsx) | The timer keeps a deadline across tab changes. Only the visible timer schedules updates. |
 | [Controls](src/Examples.tsx) | The reminder form uses a stepper, a segmented control, a switch, and a slider. Preview shows a toast. |
-| [Panels](src/Panels.tsx) | Open a menu, action sheet, alert, popover, sheet, or dialog from a button. |
+| [Panels](src/Panels.tsx) | Press the heart or drag the zoom control. Open a menu, action sheet, alert, popover, sheet, or dialog from a button. |
 | [Actions](src/Examples.tsx) | Search a list of places. Use the toolbar to open a sheet or a list of actions. |
 | [Lens study and optics](src/OpticsPanel.tsx) | Compare blur and refraction on the same image. Adjust six optical parameters or change the background. |
 

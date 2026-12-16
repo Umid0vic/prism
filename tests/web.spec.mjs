@@ -143,10 +143,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.6.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.7.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.6.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.7.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -590,7 +590,7 @@ test('button group separates visual faces and keeps hit targets stable', async (
   const row = page.locator('.pg-group')
   const center = row.getByRole('button', { name: 'Actual size' })
   const plus = row.getByRole('button', { name: 'Increase zoom' })
-  await expect(row.locator('canvas[data-ready]')).toHaveCount(3)
+  await expect(row.locator('canvas[data-ready]')).toHaveCount(1)
   await center.scrollIntoViewIfNeeded()
   const boxes = () =>
     row.evaluate((node) =>
@@ -682,4 +682,57 @@ test('a late image decode cannot upload a detached preview', async ({ page }) =>
   await page.evaluate(() => window.pending.splice(0).forEach((resolve) => resolve()))
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())))
   expect(await page.evaluate(() => window.invalid)).toEqual([])
+})
+
+test('the icon pair shares a single rim only during contact', async ({ page }) => {
+  await page.goto('/docs/icon-button')
+  const row = page.getByRole('group', { name: 'Photo tools' })
+  const heart = row.getByRole('button', { name: 'Like photo' })
+  const bookmark = row.getByRole('button', { name: 'Bookmark' })
+  await heart.scrollIntoViewIfNeeded()
+  const canvas = row.locator('canvas[data-ready]')
+  await expect(canvas).toHaveCount(1)
+  const bridge = () =>
+    canvas.evaluate((node) => {
+      const rect = node.getBoundingClientRect()
+      const [a, b] = Array.from(node.parentElement.querySelectorAll('button'), (el) =>
+        el.getBoundingClientRect(),
+      )
+      const ctx = node.getContext('2d')
+      const alpha = (dy) =>
+        ctx.getImageData(
+          (((a.right + b.left) / 2 - rect.x) * node.width) / rect.width,
+          node.height / 2 + (dy * node.height) / rect.height,
+          1,
+          1,
+        ).data[3]
+      return [alpha(0), alpha(18)]
+    })
+  expect(await bridge()).toEqual([0, 0])
+  const box = await heart.boundingBox()
+  await heart.focus()
+  await page.keyboard.down('Space')
+  await expect.poll(bridge).toEqual([255, 0])
+  await page.keyboard.up('Space')
+  await expect(heart).toHaveAttribute('aria-pressed', 'true')
+  await expect(bookmark).toHaveAttribute('aria-pressed', 'false')
+  await expect.poll(bridge).toEqual([0, 0])
+  const touch = {
+    pointerType: 'touch',
+    pointerId: 17,
+    isPrimary: true,
+    clientX: box.x + 30,
+    clientY: box.y + 24,
+    button: 0,
+  }
+  await heart.dispatchEvent('pointerdown', touch)
+  await expect.poll(bridge).toEqual([255, 0])
+  await heart.dispatchEvent('pointermove', { ...touch, clientX: box.x - 40 })
+  await expect.poll(bridge).toEqual([0, 0])
+  await heart.dispatchEvent('pointermove', touch)
+  await expect.poll(bridge).toEqual([255, 0])
+  await heart.dispatchEvent('pointercancel', touch)
+  await expect.poll(bridge).toEqual([0, 0])
+  expect(await heart.boundingBox()).toEqual(box)
+  await expect(heart).toHaveAttribute('aria-pressed', 'true')
 })

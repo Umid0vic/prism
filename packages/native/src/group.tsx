@@ -1,4 +1,13 @@
-import { createContext, useEffect, useRef, useMemo, type ReactNode } from 'react'
+import {
+  createContext,
+  useLayoutEffect,
+  useState,
+  useCallback,
+  useEffect,
+  useRef,
+  useMemo,
+  type ReactNode,
+} from 'react'
 import {
   Pressable,
   View,
@@ -15,24 +24,54 @@ import Animated, {
   withSpring,
   type SharedValue,
 } from 'react-native-reanimated'
-import { buttonResponse, type ButtonContact } from '@prism-glass/core'
+import { buttonResponse, groupInset, type GlassFace, type ButtonContact } from '@prism-glass/core'
 import { useReducedMotion } from './motion.js'
 
 type Point = { x: number; y: number; contact: number }
 export const Lamp = createContext<SharedValue<Point | null> | null>(null)
 type Contact = ButtonContact & { x: number; y: number }
-type GroupState = { touch: SharedValue<Contact | null>; owner: { current: string | null } }
+export type FaceSignal = SharedValue<GlassFace>
+type GroupState = {
+  register?: (signal: FaceSignal) => () => void
+  touch: SharedValue<Contact | null>
+  owner: { current: string | null }
+}
 export const Grouped = createContext<GroupState | null>(null)
-export function ButtonGroup({ label, children }: { label: string; children: ReactNode }) {
+export function Group({
+  label,
+  gap = 12,
+  children,
+  layer,
+}: {
+  label: string
+  gap?: number
+  children: ReactNode
+  layer?: (faces: FaceSignal[], lamp: SharedValue<Point | null>) => ReactNode
+}) {
   const touch = useSharedValue<Contact | null>(null)
   const owner = useRef<string | null>(null)
-  const group = useMemo(() => ({ touch, owner }), [touch])
+  const [faces, setFaces] = useState<FaceSignal[]>([])
+  // Only membership changes cause React updates. Each face owns its spring.
+  const register = useCallback((signal: FaceSignal) => {
+    setFaces((old) => [...old, signal])
+    return () => setFaces((old) => old.filter((item) => item !== signal))
+  }, [])
+  const shared = !!layer
+  const group = useMemo(
+    () => ({ touch, owner, register: shared ? register : undefined }),
+    [touch, shared, register],
+  )
+  const lamp = useDerivedValue(() => {
+    const p = touch.value
+    return p ? { x: p.x + groupInset, y: p.y + groupInset, contact: 1 } : null
+  })
   return (
     <View
       accessibilityLabel={label}
       accessible={false}
-      style={{ flexDirection: 'row', gap: 12, alignItems: 'center', alignSelf: 'center' }}
+      style={{ flexDirection: 'row', gap, alignItems: 'center', alignSelf: 'center' }}
     >
+      {faces.length > 0 && layer?.(faces, lamp)}
       <Grouped.Provider value={group}>{children}</Grouped.Provider>
     </View>
   )
@@ -95,17 +134,27 @@ export function ButtonFace({
     return () => release()
   }, [inactive, group])
   const response = useDerivedValue(() => buttonResponse(cell.value, inactive ? null : touch.value))
-  const motion = useAnimatedStyle(() => {
-    const { x, y, sx, sy } = response.value
-    const config = { stiffness: 480, damping: 32, mass: 1 }
+  const position = useDerivedValue(() => {
+    const { x, y, sx, sy, light } = response.value
+    return reduced
+      ? [0, 0, 1, 1, 0]
+      : withSpring([x, y, sx, sy, light], { stiffness: 480, damping: 32, mass: 1 })
+  })
+  const geometry = useDerivedValue(() => {
+    const [dx = 0, dy = 0, sx = 1, sy = 1, light = 0] = position.value
+    const { x, y, width, height } = cell.value
     return {
-      transform: [
-        { translateX: reduced ? 0 : withSpring(x, config) },
-        { translateY: reduced ? 0 : withSpring(y, config) },
-        { scaleX: reduced ? 1 : withSpring(sx, config) },
-        { scaleY: reduced ? 1 : withSpring(sy, config) },
-      ],
+      x: x + groupInset + dx + (width * (1 - sx)) / 2,
+      y: y + groupInset + dy + (height * (1 - sy)) / 2,
+      width: width * sx,
+      height: height * sy,
+      light,
     }
+  })
+  useLayoutEffect(() => group.register?.(geometry), [group.register, geometry])
+  const motion = useAnimatedStyle(() => {
+    const [translateX = 0, translateY = 0, scaleX = 1, scaleY = 1] = position.value
+    return { transform: [{ translateX }, { translateY }, { scaleX }, { scaleY }] }
   })
   const light = useDerivedValue(() => {
     const p = touch.value
@@ -144,9 +193,11 @@ export function ButtonFace({
         <Lamp.Provider value={light}>
           <Grouped.Provider value={null}>{children}</Grouped.Provider>
         </Lamp.Provider>
-        <Animated.View
-          style={[StyleSheet.absoluteFill, { borderRadius: 32, backgroundColor: 'white' }, glow]}
-        />
+        {!group.register && (
+          <Animated.View
+            style={[StyleSheet.absoluteFill, { borderRadius: 32, backgroundColor: 'white' }, glow]}
+          />
+        )}
       </Animated.View>
     </Pressable>
   )

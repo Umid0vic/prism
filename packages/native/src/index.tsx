@@ -1,6 +1,13 @@
-import { Grouped, ButtonFace } from './group.js'
-export { ButtonGroup } from './group.js'
-import { Children, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Group, Grouped, ButtonFace } from './group.js'
+import {
+  Children,
+  isValidElement,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   Animated,
   Pressable,
@@ -18,8 +25,8 @@ import { ToolPress, Fold, useLiquid, Highlight, FluidItem, useScrub } from './li
 import { useSpring } from './motion.js'
 import type { Field } from './inputs.js'
 export { Slider, Switch } from './inputs.js'
-import { clamp, range, type RangeOptions, type ButtonVariant } from '@prism-glass/core'
-import { InsideSurface, Glass, type GlassProps } from './surface.js'
+import { groupLimit, clamp, range, type RangeOptions, type ButtonVariant } from '@prism-glass/core'
+import { InsideSurface, GroupGlass, useGroupGlass, Glass, type GlassProps } from './surface.js'
 export {
   Glass,
   GlassScene,
@@ -36,6 +43,30 @@ export {
   type ButtonVariant,
   type Action,
 } from '@prism-glass/core'
+
+export function ButtonGroup(props: { label: string; gap?: number; children: ReactNode }) {
+  const available = useGroupGlass()
+  const buttons = Children.toArray(props.children)
+  const shared =
+    available &&
+    buttons.length >= 2 &&
+    buttons.length <= groupLimit &&
+    buttons.every(
+      (item) =>
+        isValidElement<ButtonProps>(item) &&
+        (item.type === Button || item.type === IconButton) &&
+        !item.props.disabled &&
+        (item.props.variant ?? 'glass') === 'glass' &&
+        (item.props.mode ?? 'liquid') === 'liquid' &&
+        item.props.material !== 'clear',
+    )
+  return (
+    <Group
+      {...props}
+      layer={shared ? (faces, lamp) => <GroupGlass faces={faces} lamp={lamp} /> : undefined}
+    />
+  )
+}
 
 export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> {
   children: ReactNode
@@ -65,6 +96,7 @@ export function Button({
   const group = useContext(Grouped)
   const face: ViewProps['style'] = [
     s.button,
+    !!group?.register && { backgroundColor: 'transparent', borderColor: 'transparent' },
     variant === 'plain' && s.plain,
     variant === 'prominent' && s.prominent,
     variant === 'destructive' && s.destructive,
@@ -73,7 +105,7 @@ export function Button({
   ]
   const content = (
     <>
-      {!inside && variant !== 'plain' && (
+      {!inside && !group?.register && variant !== 'plain' && (
         <Glass
           pointerEvents="none"
           material={material}

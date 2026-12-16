@@ -144,8 +144,20 @@ export function Example() {
 
 ### Button groups
 
+Open the [icon example](https://prism.osmans.app/docs/icon-button). Press the heart.
+The glass joins the bookmark. Drag left to separate the two buttons.
+For the same example in Expo, select **Panels**.
+
+Put the group directly in a `GlassScene`. Use two to eight enabled buttons with the default glass style.
+The group uses one canvas for the glass. The icons and tap areas stay independent.
+
+Set `gap={10}` for the icon example. The default gap is 12 logical units.
+A larger gap can prevent contact.
+
+The buttons use separate surfaces outside the scene or when the shader is unavailable.
+A disabled button, a different material, or a custom web radius or optical configuration also keeps the surfaces separate.
+
 Open the [button group example](https://prism.osmans.app/docs/button-group).
-For the native example, select **Panels** in the Expo app.
 Press the center button and drag toward the plus sign.
 Release the button. The glass returns to its initial position.
 

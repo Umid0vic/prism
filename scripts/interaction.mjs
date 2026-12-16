@@ -63,7 +63,7 @@ try {
   const group = page.locator('.pg-group')
   const center = group.getByRole('button', { name: 'Actual size' })
   await center.scrollIntoViewIfNeeded()
-  await group.locator('canvas[data-ready]').nth(2).waitFor()
+  await group.locator('canvas[data-ready]').first().waitFor()
   const box = await center.boundingBox()
   const x = box.x + box.width / 2,
     y = box.y + box.height / 2

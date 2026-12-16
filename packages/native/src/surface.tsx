@@ -1,5 +1,5 @@
 import { useSharedValue, useDerivedValue, type SharedValue } from 'react-native-reanimated'
-import { Lamp } from './group.js'
+import { Lamp, type FaceSignal } from './group.js'
 import {
   createContext,
   useCallback,
@@ -35,6 +35,9 @@ import {
   type Material,
   uniforms,
   sksl,
+  groupSksl,
+  groupUniforms,
+  groupInset,
   type Optics,
   type Rect,
   type Size,
@@ -141,7 +144,44 @@ export type GlassProps = ViewProps & {
   blurTarget?: RefObject<View | null>
 }
 
-export function Glass({
+let groupEffect: SkRuntimeEffect | null | undefined
+export function useGroupGlass() {
+  const scene = useContext(Context)
+  const inside = useContext(InsideSurface)
+  const solid = useSolid()
+  if (!scene?.image || !scene.size.width || inside || solid) return false
+  if (groupEffect === undefined) {
+    try {
+      groupEffect = Skia.RuntimeEffect.Make(groupSksl)
+    } catch {
+      groupEffect = null
+    }
+  }
+  return !!groupEffect
+}
+type Row = { faces: FaceSignal[]; lamp: SharedValue<{ x: number; y: number; contact: number } | null> }
+export function GroupGlass(row: Row) {
+  return (
+    <Surface
+      row={row}
+      radius={0}
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        top: -groupInset,
+        left: -groupInset,
+        right: -groupInset,
+        bottom: -groupInset,
+      }}
+    />
+  )
+}
+
+export function Glass(props: GlassProps) {
+  return <Surface {...props} />
+}
+function Surface({
+  row,
   optics: custom,
   radius = 24,
   mode = 'liquid',
@@ -157,7 +197,7 @@ export function Glass({
   tintColor,
   blurTarget,
   ...rest
-}: GlassProps) {
+}: GlassProps & { row?: Row }) {
   const inside = useContext(InsideSurface)
   const scene = useContext(Context)
   const nested = inside && mode === 'liquid'
@@ -166,7 +206,7 @@ export function Glass({
   const [box, set] = useState<Rect | null>(null)
   const touch = useSharedValue<{ x: number; y: number; contact: number } | null>(null)
   const external = useContext(Lamp)
-  const lamp = external ?? touch
+  const lamp = row?.lamp ?? external ?? touch
   const reduced = useReducedMotion(),
     solid = useSolid() || mode === 'solid'
   const root = scene?.root,
@@ -213,7 +253,7 @@ export function Glass({
     [image, scene?.size],
   )
   const system = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable()
-  const shader = !nested && !solid && mode === 'liquid' && image ? effect() : null
+  const shader = row ? groupEffect : !nested && !solid && mode === 'liquid' && image ? effect() : null
   const sample = box && sampleAt ? { ...box, x: sampleAt[0], y: sampleAt[1] } : box
   function background() {
     if (nested) return null
@@ -221,12 +261,13 @@ export function Glass({
     if (image && sample && fit && (mode === 'blur' || shader)) {
       return shader ? (
         <LiquidCanvas
+          faces={row?.faces}
           shader={shader}
           image={image}
           fit={fit}
           lamp={lamp}
           reduced={reduced}
-          base={uniforms(sample, fit, radius, config, [sample.width * 0.18, -50])}
+          base={uniforms(sample, fit, row ? 999 : radius, config, [sample.width * 0.18, -50])}
         />
       ) : (
         <Canvas style={StyleSheet.absoluteFill}>
@@ -243,6 +284,7 @@ export function Glass({
         </Canvas>
       )
     }
+    if (row) return null
     if (system && mode !== 'blur')
       return (
         <GlassView
@@ -323,25 +365,27 @@ export function Glass({
     >
       <View pointerEvents="none" style={StyleSheet.absoluteFill}>
         {background()}
-        <View
-          style={[
-            StyleSheet.absoluteFill,
-            {
-              backgroundColor:
-                tintColor ??
-                (nested
-                  ? '#ffffff1a'
-                  : rendered
-                    ? 'transparent'
-                    : mode === 'blur'
-                      ? '#ebedff26'
-                      : '#19153442'),
-              borderRadius: radius,
-              borderWidth: rendered ? 0 : StyleSheet.hairlineWidth,
-              borderColor: '#ffffff61',
-            },
-          ]}
-        />
+        {!row && (
+          <View
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundColor:
+                  tintColor ??
+                  (nested
+                    ? '#ffffff1a'
+                    : rendered
+                      ? 'transparent'
+                      : mode === 'blur'
+                        ? '#ebedff26'
+                        : '#19153442'),
+                borderRadius: radius,
+                borderWidth: rendered ? 0 : StyleSheet.hairlineWidth,
+                borderColor: '#ffffff61',
+              },
+            ]}
+          />
+        )}
       </View>
       <InsideSurface.Provider value={true}>{children}</InsideSurface.Provider>
     </View>
@@ -355,6 +399,7 @@ export function Card(props: GlassProps) {
 
 // Mount the worklet with a complete uniform set before Skia draws its first frame.
 function LiquidCanvas({
+  faces,
   shader,
   image,
   fit,
@@ -362,6 +407,7 @@ function LiquidCanvas({
   reduced,
   base,
 }: {
+  faces?: FaceSignal[]
   shader: SkRuntimeEffect
   image: SkImage
   fit: Size
@@ -371,7 +417,8 @@ function LiquidCanvas({
 }) {
   const params = useDerivedValue(() => {
     const p = reduced ? null : lamp.value
-    return p ? { ...base, lamp: [p.x, p.y], contact: p.contact } : base
+    const values = p ? { ...base, lamp: [p.x, p.y], contact: p.contact } : base
+    return faces ? { ...values, ...groupUniforms(faces.map((face) => face.value)) } : values
   })
   return (
     <Canvas style={StyleSheet.absoluteFill}>

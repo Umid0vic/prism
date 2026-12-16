@@ -107,10 +107,11 @@ export const catalog = [
     'Button group',
     'Actions',
     'alps',
-    'Hold the center button and drag toward a neighbor. The glass stretches and the other buttons move apart.',
+    'Hold the center button. Drag toward the plus sign to join the glass on that side.',
     'Use a row of direct Button or IconButton children. Each button keeps its original tap area.',
     [
       ['label', 'string', 'Accessible name for the group.'],
+      ['gap', 'number', 'Space between buttons. The default is 12.'],
       ['children', 'ReactNode', 'Buttons and icon buttons.'],
     ],
   ),
@@ -166,7 +167,7 @@ export const catalog = [
     'Icon button',
     'Actions',
     'petal',
-    'A compact action with an icon and an explicit accessible name.',
+    'Press the heart to join the glass. Each icon keeps its own action.',
     'A visible focus ring and a label are essential when the icon has no accompanying text.',
     [
       ...action,
@@ -393,4 +394,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.6.0'
+export const version = '1.7.0'

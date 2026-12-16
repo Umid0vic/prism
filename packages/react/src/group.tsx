@@ -1,8 +1,9 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { buttonResponse, spring, type ButtonContact } from '@prism-glass/core'
+import { buttonResponse, spring, type ButtonContact, groupInset, type Optics } from '@prism-glass/core'
+import type { SceneRenderer } from './renderer.js'
 import { track } from './input.js'
 
-export const Grouped = createContext(false)
+export const Grouped = createContext<false | true | 'shared'>(false)
 const rest = (position: number) => ({ position, velocity: 0 })
 const axes = ['x', 'y', 'sx', 'sy', 'light'] as const
 function cell(button: HTMLButtonElement) {
@@ -26,12 +27,22 @@ function cell(button: HTMLButtonElement) {
 export function Group({
   label,
   children,
-  repaint,
+  scene,
+  settings,
+  gap,
 }: {
   label: string
   children: ReactNode
-  repaint?: (el: HTMLElement) => void
+  scene?: SceneRenderer
+  settings?: Optics
+  gap?: number
 }) {
+  const repaint = scene?.repaint
+  const canvas = useRef<HTMLCanvasElement>(null)
+  useLayoutEffect(() => {
+    if (!scene || !settings || !canvas.current) return
+    return scene.add({ canvas: canvas.current, settings, radius: 999, group: true })
+  }, [scene, settings])
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const row = ref.current!
@@ -68,8 +79,9 @@ export function Group({
             ? ''
             : `translate(${state.x.position}px,${state.y.position}px) scale(${state.sx.position},${state.sy.position})`
         face.style.setProperty('--pg-contact', String(state.light.position))
-        if (surface) repaint?.(surface)
+        if (!canvas.current && surface) repaint?.(surface)
       }
+      if (canvas.current) repaint?.(row)
       if (again) frame = requestAnimationFrame(paint)
       else last = 0
     }
@@ -147,8 +159,19 @@ export function Group({
     }
   }, [repaint])
   return (
-    <div ref={ref} role="group" aria-label={label} className="pg-group">
-      <Grouped.Provider value={true}>{children}</Grouped.Provider>
+    <div ref={ref} role="group" aria-label={label} className="pg-group" style={{ gap }}>
+      {settings && (
+        <canvas
+          ref={canvas}
+          aria-hidden
+          style={{
+            inset: -groupInset,
+            width: `calc(100% + ${2 * groupInset}px)`,
+            height: `calc(100% + ${2 * groupInset}px)`,
+          }}
+        />
+      )}
+      <Grouped.Provider value={settings ? 'shared' : true}>{children}</Grouped.Provider>
     </div>
   )
 }

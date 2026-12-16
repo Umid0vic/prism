@@ -1,6 +1,46 @@
-# Prism 1.6 reference checks
+# Prism 1.7 reference checks
 
-## Button group
+## Glass between buttons
+
+The SwiftUI reference uses a glass effect container with a 12 point interaction distance.
+The four buttons have 10 point gaps. The Expo example uses the same dimensions and gaps.
+The heart measures 60.7 × 48 points. The bookmark measures 57.3 × 50.7 points.
+
+On the iOS 27 simulator, a three second press joined the heart and bookmark in both apps.
+The glass separated after release. The icons kept separate actions.
+The test also moved the touch 22 points to the right, then repeated the gesture with a 140 point drag.
+
+The last release occurred outside the button. The Expo heart kept its previous state.
+The Jest and Chromium tests also sent explicit cancel events.
+
+The image positions, color schemes and icons differ. The SwiftUI heart stays closer to its original center during the pull.
+Prism moves the adjacent button farther and shows a brighter rim.
+
+The [WWDC example at 5:03](https://developer.apple.com/videos/play/wwdc2025/219/?time=303) shows separate controls of different widths.
+The local SwiftUI test supplies the evidence for the narrow connection.
+
+### Measurements
+
+One local Chromium run used the same script and viewport as the 1.6 production run.
+A 64 pixel drag moved the three centers by −2.5, +10.0 and +10.7 pixels.
+The center width increased from 82.8 to 102.5 pixels. All three centers returned to their initial positions.
+The row used one canvas. Both idle checks recorded zero callbacks and zero draws in one second.
+
+| Callback time per frame | 1.6 production | 1.7 development |
+| --- | ---: | ---: |
+| Favorite, median | 3.0 ms | 2.6 ms |
+| Favorite, 95th percentile | 3.7 ms | 3.3 ms |
+| Zoom group, median | 6.0 ms | 4.1 ms |
+| Zoom group, 95th percentile | 7.9 ms | 6.4 ms |
+
+A temporary timer in Expo Go measured the worklet that prepares shader parameters for the four icons.
+Across 300 updates, the median was 0.017 ms. The 95th percentile was 0.034 ms.
+The maximum heart width was 75.4 points during the first press and 78.6 points across all gestures.
+
+One second at rest during the hold had zero parameter updates.
+These times exclude the GPU and display. The results do not predict frame rates on hardware.
+
+## Prism 1.6 button group
 
 [Meet Liquid Glass at 4:14](https://developer.apple.com/videos/play/wwdc2025/219/?time=254) shows a raised lens over a green track.
 [At 5:03](https://developer.apple.com/videos/play/wwdc2025/219/?time=303), two circular buttons sit beside a wider Done button.
