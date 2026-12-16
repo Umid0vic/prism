@@ -259,3 +259,21 @@ test('the photo tools preserve independent actions on cancel and release', () =>
   expect(heart.props.accessibilityState.selected).toBe(false)
   expect(bookmark.props.accessibilityState.selected).toBe(false)
 })
+
+test('expandable sheet supports accessible actions and confirmation', async () => {
+  const close = jest.fn(),
+    confirm = jest.fn()
+  render(
+    <Sheet open expandable label="Photos" onClose={close} onConfirm={confirm}>
+      <Text>Lake Tahoe</Text>
+    </Sheet>,
+  )
+  fireEvent.press(screen.getByLabelText('Expand sheet'))
+  const grip = await screen.findByLabelText('Collapse sheet')
+  fireEvent(grip, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } })
+  expect(await screen.findByLabelText('Expand sheet')).toBeTruthy()
+  fireEvent.press(screen.getByLabelText('Done'))
+  expect(confirm).toHaveBeenCalledTimes(1)
+  fireEvent.press(screen.getByLabelText('Close'))
+  expect(close).toHaveBeenCalledTimes(1)
+})

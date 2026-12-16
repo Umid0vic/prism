@@ -168,8 +168,13 @@ function pipeline(image: HTMLImageElement) {
       const panel =
         surface.classList.contains('pg-button-surface') ||
         surface.parentElement?.classList.contains('pg-dialog')
-      const w = Math.min(2048, Math.ceil((panel ? canvas.offsetWidth : box.width) * scale)),
-        h = Math.min(2048, Math.ceil((panel ? canvas.offsetHeight : box.height) * scale))
+      // During a sheet drag, reuse a small buffer for the blurred layer.
+      // Its uniforms still use screen coordinates. Text stays at full resolution.
+      const moving = surface.parentElement?.hasAttribute('data-resizing')
+      const w = moving
+          ? 256
+          : Math.min(2048, Math.ceil((panel ? canvas.offsetWidth : box.width) * scale)),
+        h = moving ? 384 : Math.min(2048, Math.ceil((panel ? canvas.offsetHeight : box.height) * scale))
       // Grow only. All lenses share one context and one texture per scene.
       if (buffer.width < w) buffer.width = w
       if (buffer.height < h) buffer.height = h

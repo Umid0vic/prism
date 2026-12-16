@@ -225,3 +225,35 @@ export function buttonResponse(cell: Rect, touch: ButtonContact | null) {
     light: proximity * (0.32 + approach * 0.5),
   }
 }
+
+// Travel measures the distance between the two top edges. Positive lift is up.
+export function sheetMetrics(width: number, height: number, top: number) {
+  const large = Math.max(1, height - top)
+  const travel = Math.max(1, large - Math.max(170, height * 0.525))
+  return { width: Math.min(550, width), large, travel, inset: Math.min(8, width / 24) }
+}
+export type SheetMetrics = ReturnType<typeof sheetMetrics>
+
+export function sheetGeometry(metrics: SheetMetrics, lift: number) {
+  'worklet'
+  const { width, large, travel, inset } = metrics
+  const rise = Math.min(travel, Math.max(0, lift))
+  const fraction = rise / travel
+  const margin = inset * (1 - fraction)
+  return {
+    width: width - 2 * margin,
+    height: large - travel + rise - margin,
+    bottom: margin + Math.min(0, lift),
+    opacity: Math.min(1, fraction * 1.45),
+  }
+}
+
+// A reversal near the middle can change the destination. A quick flick from
+// large must cross medium before it can dismiss the whole panel.
+export function sheetTarget(lift: number, velocity: number, metrics: SheetMetrics) {
+  'worklet'
+  const projected = lift + Math.min(180, Math.max(-180, velocity * 0.16))
+  const threshold = Math.min(96, (metrics.large - metrics.travel) * 0.3)
+  if (lift < -12 && projected <= -threshold) return -1
+  return projected >= metrics.travel / 2 ? 1 : 0
+}

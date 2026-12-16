@@ -115,6 +115,8 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
       parent.style.setProperty('--pg-x', e.clientX - box.x + 'px')
       parent.style.setProperty('--pg-y', e.clientY - box.y + 'px')
     })
+    // Avoid a CPU displacement map rebuild on each drag frame.
+    if (parent.parentElement?.hasAttribute('data-expandable')) return stop
     // The headless Chromium shell does not always expose window.chrome.
     if (
       !/Chrom(e|ium)\//.test(navigator.userAgent) ||
@@ -621,7 +623,10 @@ export interface OverlayProps {
   className?: string
   anchorRef?: RefObject<HTMLElement | null>
 }
+export type SheetProps = OverlayProps & { expandable?: boolean; onConfirm?: () => void }
 function Overlay({
+  expandable,
+  onConfirm,
   open,
   onClose,
   label,
@@ -629,9 +634,16 @@ function Overlay({
   className = '',
   anchorRef,
   kind,
-}: OverlayProps & { kind: PanelKind }) {
+}: SheetProps & { kind: PanelKind }) {
   const context = useContext(Context)
-  const { ref, mounted, handle } = usePanel(open, kind, anchorRef, onClose, context.scene?.repaint)
+  const { ref, mounted, handle } = usePanel(
+    open,
+    kind,
+    anchorRef,
+    onClose,
+    context.scene?.repaint,
+    expandable,
+  )
   const value = useMemo(() => ({ ...context, inside: false }), [context])
   const sheet = kind === 'sheet' || (kind === 'actions' && !anchorRef)
   const close = kind === 'dialog' || kind === 'sheet' || kind === 'popover'
@@ -641,6 +653,7 @@ function Overlay({
       aria-label={label}
       role={kind === 'alert' ? 'alertdialog' : undefined}
       aria-modal="true"
+      data-expandable={expandable || undefined}
       onClickCapture={(e) => {
         if (!open) {
           e.preventDefault()
@@ -658,9 +671,32 @@ function Overlay({
       }}
     >
       <Context.Provider value={value}>
-        <Glass radius={sheet ? 36 : kind === 'alert' ? 32 : 28} optics={{ blur: 16, depth: 0.76 }}>
-          {sheet && <span className="pg-grabber" aria-hidden {...handle} />}
-          {close && (
+        <Glass
+          radius={sheet ? 36 : kind === 'alert' ? 32 : 28}
+          optics={{ blur: expandable ? 20 : 16, depth: 0.76 }}
+        >
+          {expandable && (
+            <div className="pg-sheet-header">
+              <button type="button" aria-label="Close" onClick={onClose}>
+                ×
+              </button>
+              <button
+                type="button"
+                className="pg-grabber"
+                aria-label="Expand sheet"
+                aria-expanded={false}
+              >
+                {label}
+              </button>
+              {onConfirm && (
+                <button type="button" aria-label="Done" onClick={onConfirm}>
+                  ✓
+                </button>
+              )}
+            </div>
+          )}
+          {sheet && !expandable && <span className="pg-grabber" aria-hidden {...handle} />}
+          {close && !expandable && (
             <IconButton className="pg-close" aria-label="Close" onClick={onClose}>
               ×
             </IconButton>
@@ -675,7 +711,7 @@ function Overlay({
 export function Dialog(props: OverlayProps) {
   return <Overlay {...props} kind="dialog" />
 }
-export function Sheet(props: OverlayProps) {
+export function Sheet(props: SheetProps) {
   return <Overlay {...props} kind="sheet" />
 }
 export function Popover(props: OverlayProps) {

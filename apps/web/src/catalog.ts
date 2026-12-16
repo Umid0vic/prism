@@ -237,8 +237,12 @@ export const catalog = [
     'Overlays',
     'surf',
     'Present contextual actions in a panel at the bottom of the screen.',
-    'Drag the handle down to close the sheet. Long content scrolls within the panel.',
-    overlay,
+    'Drag the handle up to expand the sheet. Scroll through the photos. Drag the handle down to return to medium.',
+    [
+      ...overlay,
+      ['expandable', 'boolean', 'Enable medium and large heights.'],
+      ['onConfirm', '() => void', 'Optional action for the Done button on an expandable sheet.'],
+    ],
   ),
   entry(
     'toast',
@@ -394,4 +398,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.7.0'
+export const version = '1.8.0'

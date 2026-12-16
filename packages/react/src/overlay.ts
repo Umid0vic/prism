@@ -8,6 +8,8 @@ import {
 } from 'react'
 import { clamp, panelFrame, spring, type PanelKind } from '@prism-glass/core'
 
+import { installSheet } from './sheet.js'
+
 export function useOverlay(menu?: 'menu') {
   const [open, set] = useState(false)
   const anchorRef = useRef<HTMLButtonElement>(null)
@@ -58,8 +60,12 @@ export function usePanel(
   anchorRef: RefObject<HTMLElement | null> | undefined,
   onClose: () => void,
   repaint?: (node: HTMLElement) => void,
+  expandable = false,
 ) {
   const ref = useRef<HTMLDialogElement>(null)
+  const close = useRef(onClose)
+  close.current = onClose
+  const exit = useRef<(() => void) | null>(null)
   const [present, keep] = useState(open)
   const mounted = open || present
   const [motion] = useState(() => ({ position: 0, velocity: 0 }))
@@ -75,10 +81,30 @@ export function usePanel(
     if (kind === 'alert')
       el.querySelector<HTMLButtonElement>('.pg-cancel')?.focus({ preventScroll: true })
     const viewport = window.visualViewport
+    const sheet = expandable ? installSheet(el, () => close.current(), repaint) : null
+    function origin() {
+      if (!el) return
+      const box = source?.isConnected ? source.getBoundingClientRect() : null
+      const { offsetWidth: w, offsetHeight: h, offsetLeft: x, offsetTop: y } = el
+      el.style.setProperty('--pg-dx', (box ? box.x + box.width / 2 - x - w / 2 : 0) + 'px')
+      el.style.setProperty('--pg-dy', (box ? box.y + box.height / 2 - y - h / 2 : h + 48) + 'px')
+      el.style.setProperty('--pg-sx', String(box ? box.width / w : 1))
+      el.style.setProperty('--pg-sy', String(box ? box.height / h : 1))
+    }
+    if (sheet)
+      exit.current = () => {
+        sheet.freeze()
+        origin()
+      }
     function layout() {
       if (!el) return
       const w = viewport?.width ?? window.innerWidth,
         h = viewport?.height ?? window.innerHeight
+      if (sheet) {
+        sheet.layout({ x: viewport?.offsetLeft ?? 0, y: viewport?.offsetTop ?? 0, width: w, height: h })
+        origin()
+        return
+      }
       const view = {
         x: (viewport?.offsetLeft ?? 0) + 12,
         y: (viewport?.offsetTop ?? 0) + 12,
@@ -105,12 +131,14 @@ export function usePanel(
     }
     layout()
     const observer = new ResizeObserver(layout)
-    observer.observe(el)
+    if (!sheet) observer.observe(el)
     if (source) observer.observe(source)
     viewport?.addEventListener('resize', layout)
     viewport?.addEventListener('scroll', layout)
     window.addEventListener('resize', layout)
     return () => {
+      sheet?.dispose()
+      exit.current = null
       observer.disconnect()
       viewport?.removeEventListener('resize', layout)
       viewport?.removeEventListener('scroll', layout)
@@ -120,11 +148,12 @@ export function usePanel(
       if (restore && previous instanceof HTMLElement && previous.isConnected)
         previous.focus({ preventScroll: true })
     }
-  }, [mounted, kind, anchorRef, repaint])
+  }, [mounted, kind, anchorRef, repaint, expandable])
   useLayoutEffect(() => {
     const el = ref.current
     if (!mounted || !el) return
     if (open) keep(true)
+    else exit.current?.()
     const target = Number(open)
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0,

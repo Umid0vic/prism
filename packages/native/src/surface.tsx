@@ -399,6 +399,7 @@ export function Card(props: GlassProps) {
 
 // Mount the worklet with a complete uniform set before Skia draws its first frame.
 function LiquidCanvas({
+  bounds,
   faces,
   shader,
   image,
@@ -407,6 +408,7 @@ function LiquidCanvas({
   reduced,
   base,
 }: {
+  bounds?: SharedValue<Rect | null>
   faces?: FaceSignal[]
   shader: SkRuntimeEffect
   image: SkImage
@@ -416,6 +418,10 @@ function LiquidCanvas({
   base: ReturnType<typeof uniforms>
 }) {
   const params = useDerivedValue(() => {
+    if (bounds?.value) {
+      const { x, y, width, height } = bounds.value
+      return { ...base, extent: [width, height], origin: [base.origin[0]! + x, base.origin[1]! + y] }
+    }
     const p = reduced ? null : lamp.value
     const values = p ? { ...base, lamp: [p.x, p.y], contact: p.contact } : base
     return faces ? { ...values, ...groupUniforms(faces.map((face) => face.value)) } : values
@@ -435,5 +441,50 @@ function LiquidCanvas({
         </Shader>
       </Fill>
     </Canvas>
+  )
+}
+
+// Keep one canvas at its maximum size. The sheet clips the unused part.
+// A change of detent only updates uniforms on the UI thread.
+export function SheetBackdrop({
+  bounds,
+  width,
+  height,
+}: {
+  bounds: SharedValue<Rect | null>
+  width: number
+  height: number
+}) {
+  const scene = useContext(Context)
+  const solid = useSolid()
+  const lamp = useSharedValue<{ x: number; y: number; contact: number } | null>(null)
+  const [offset, setOffset] = useState({ x: 0, y: 0 })
+  const root = scene?.root
+  useEffect(() => {
+    root?.current?.measureInWindow((x, y) => setOffset({ x, y }))
+  }, [root, width, height])
+  const shader = scene?.image && !solid && effect()
+  if (!scene?.image || !scene.size.width || !shader)
+    return <Glass mode={solid ? 'solid' : 'system'} radius={0} style={StyleSheet.absoluteFill} />
+  const fit = cover({ width: scene.image.width(), height: scene.image.height() }, scene.size)
+  const base = uniforms(
+    { x: -offset.x, y: -offset.y, width, height },
+    fit,
+    36,
+    { ...scene.config, blur: 20, depth: 0.76 },
+    [width * 0.18, -50],
+  )
+  return (
+    <View style={{ width, height }}>
+      <LiquidCanvas
+        bounds={bounds}
+        shader={shader}
+        image={scene.image}
+        fit={fit}
+        lamp={lamp}
+        reduced
+        base={base}
+      />
+    </View>
   )
 }

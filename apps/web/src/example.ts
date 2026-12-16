@@ -181,8 +181,15 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
         value={page} onChange={setPage} />`
       break
     }
-    case 'dialog':
     case 'sheet':
+      deps.add('ListRow')
+      body = `<Button {...overlay.trigger}>Open sheet</Button>
+      <Sheet label="Photo details" {...overlay.panel} expandable onConfirm={overlay.close}>
+        {Array.from({ length: 24 }, (_, i) =>
+          <ListRow key={i} title={'Photo ' + (i + 1)} />)}
+      </Sheet>`
+      break
+    case 'dialog':
       body = `<Button {...overlay.trigger}>Open ${id}</Button>
       <${name} label="Quick preview" {...overlay.panel}>
         <Button ${press}={overlay.close}>Done</Button>

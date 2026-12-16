@@ -215,7 +215,7 @@ function Install({ platform, set }: { platform: Platform; set: (p: Platform) => 
         file="Terminal"
         value={
           (!web
-            ? 'npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider react-native-reanimated react-native-worklets\n'
+            ? 'npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider react-native-reanimated react-native-worklets react-native-gesture-handler react-native-safe-area-context\n'
             : '') +
           'npm install ' +
           files.map((f) => './' + f).join(' ')

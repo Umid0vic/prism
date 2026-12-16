@@ -4,6 +4,9 @@ import CanvasKitInit from 'canvaskit-wasm'
 import {
   cover,
   panelFrame,
+  sheetMetrics,
+  sheetGeometry,
+  sheetTarget,
   defaults,
   materialOptics,
   optics,
@@ -330,4 +333,21 @@ test('Skia joins only the pressed pair and preserves a clear gap at rest', async
   assert.equal(held(81, 24), 0)
   assert.equal(held(146, 40), 0)
   for (const obj of [paint, surface, child, image, effect]) obj.delete()
+})
+
+test('sheet geometry tracks the finger and flicks cannot skip medium', () => {
+  const metrics = sheetMetrics(402, 874, 63)
+  const medium = sheetGeometry(metrics, 0),
+    held = sheetGeometry(metrics, 262),
+    large = sheetGeometry(metrics, metrics.travel)
+  assert.equal(medium.width, 386)
+  assert.equal(large.width, 402)
+  assert.equal(large.height, 811)
+  assert.equal(held.height + held.bottom - medium.height - medium.bottom, 262)
+  assert.equal(sheetTarget(262, 0, metrics), 1)
+  assert.equal(sheetTarget(262, -1000, metrics), 0)
+  assert.equal(sheetTarget(65, 1100, metrics), 1)
+  assert.equal(sheetTarget(-100, 0, metrics), -1)
+  assert.equal(sheetTarget(-45, 0, metrics), 0)
+  assert.equal(sheetTarget(1, -5000, metrics), 0)
 })

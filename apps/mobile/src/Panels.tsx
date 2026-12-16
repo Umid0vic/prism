@@ -138,19 +138,21 @@ export function Panels() {
         <Text style={s.label}>June 12, 2026 · 4.2 MB</Text>
         {toggle}
       </Popover>
-      <Sheet {...sheet.panel} label="Photo details">
-        {editor}
-        {toggle}
-        {Array.from({ length: 24 }, (_, i) => (
-          <ListRow
-            key={i}
-            title={'Photo ' + (i + 1)}
-            onPress={() => {
-              rename('Photo ' + (i + 1))
-              sheet.close()
-            }}
-          />
-        ))}
+      <Sheet {...sheet.panel} expandable onConfirm={sheet.close} label="Photo details">
+        <View style={{ backgroundColor: '#ffffff10', borderRadius: 22, overflow: 'hidden' }}>
+          {editor}
+          <View style={{ paddingHorizontal: 17, paddingVertical: 10 }}>{toggle}</View>
+          {Array.from({ length: 24 }, (_, i) => (
+            <ListRow
+              key={i}
+              title={'Photo ' + (i + 1)}
+              onPress={() => {
+                rename('Photo ' + (i + 1))
+                sheet.close()
+              }}
+            />
+          ))}
+        </View>
       </Sheet>
       <Dialog {...dialog.panel} label="Photo details">
         {editor}

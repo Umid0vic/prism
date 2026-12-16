@@ -322,12 +322,40 @@ function Control({ id }: { id: Id }) {
         </Glass>
       )
     case 'sheet':
+      return (
+        <>
+          <Button {...overlay.trigger}>Open sheet</Button>
+          <Sheet {...overlay.panel} label="Photo details" expandable onConfirm={overlay.close}>
+            <div className="photo-form">
+              <TextField
+                aria-label="Photo title"
+                placeholder="Lake Tahoe"
+                value={text}
+                onChange={(e) => type(e.target.value)}
+              />
+              <div>
+                Favorite
+                <Switch label="Favorite" checked={liked} onChange={like} />
+              </div>
+              {Array.from({ length: 24 }, (_, i) => (
+                <ListRow
+                  key={i}
+                  title={'Photo ' + (i + 1)}
+                  onClick={() => {
+                    type('Photo ' + (i + 1))
+                    overlay.close()
+                  }}
+                />
+              ))}
+            </div>
+          </Sheet>
+        </>
+      )
     case 'dialog': {
-      const Panel = id === 'sheet' ? Sheet : Dialog
       return (
         <>
           <Button {...overlay.trigger}>Open {id}</Button>
-          <Panel {...overlay.panel} label="Quick preview">
+          <Dialog {...overlay.panel} label="Quick preview">
             <h2>Quick preview</h2>
             <TextField
               aria-label="Photo title"
@@ -339,7 +367,7 @@ function Control({ id }: { id: Id }) {
             <Button variant="prominent" onClick={overlay.close}>
               Done
             </Button>
-          </Panel>
+          </Dialog>
         </>
       )
     }

@@ -1,3 +1,4 @@
+import { ExpandableSheet } from './sheet.js'
 import { useEffect, useRef, useState, type RefObject, type ReactNode } from 'react'
 import {
   Animated,
@@ -257,7 +258,9 @@ function Panel({
   )
 }
 
-export function Sheet(props: OverlayProps) {
+export type SheetProps = OverlayProps & { expandable?: boolean; onConfirm?: () => void }
+export function Sheet(props: SheetProps) {
+  if (props.expandable) return <ExpandableSheet {...props} />
   return <Overlay {...props} kind="sheet" />
 }
 export function Dialog(props: OverlayProps) {

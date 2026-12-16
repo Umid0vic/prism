@@ -81,7 +81,7 @@ The web dock changes examples. **Components** opens a gallery with dialogs, a sh
 The libraries are local npm workspaces. Build them before importing. If installing the packed tarballs into another project, install the core tarball alongside the platform tarball. For native consumers use Expo's dependency installer to match the SDK.
 
 ```sh
-npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider react-native-reanimated react-native-worklets
+npx expo install @shopify/react-native-skia expo-glass-effect expo-blur @react-native-community/slider react-native-reanimated react-native-worklets react-native-gesture-handler react-native-safe-area-context
 ```
 
 ### React
@@ -227,6 +227,48 @@ An image scene supplies the native panel texture. Without that texture, Prism us
 
 See the [component review](coverage.md) for measurements and limits.
 Open [Menu](https://prism.osmans.app/docs/menu), [Popover](https://prism.osmans.app/docs/popover), or [Alert](https://prism.osmans.app/docs/alert) for complete examples.
+
+### Expandable sheets
+
+Use `expandable` to open a sheet at medium height. The same code works on both platforms.
+The optional `onConfirm` callback adds a Done button. The callback controls when the sheet closes.
+Without `expandable`, sheets keep their previous size and controls. Action sheets also keep their previous behavior.
+
+```tsx
+const photos = useOverlay()
+return (
+  <>
+    <Button {...photos.trigger}>Open sheet</Button>
+    <Sheet {...photos.panel} label="Photo details" expandable onConfirm={photos.close}>
+      {Array.from({ length: 24 }, (_, i) =>
+        <ListRow key={i} title={'Photo ' + (i + 1)} />)}
+    </Sheet>
+  </>
+)
+```
+
+For Prism Native 1.8, add the two new peer dependencies to the host app.
+Use Gesture Handler 2.30.x with Expo SDK 55.
+The sheet supplies the gesture root and the safe area provider inside its modal.
+
+```sh
+npx expo install react-native-gesture-handler react-native-safe-area-context
+```
+
+Open the [sheet example](https://prism.osmans.app/docs/sheet) or select **Panels** in Expo.
+
+1. Select **Open sheet**.
+2. Drag the title or the list up to expand the sheet.
+3. Scroll the list. The header stays in position.
+4. Drag the title down to return to medium height.
+5. Drag down again to close the sheet.
+
+A gesture that starts within a list below its first row stays with that list until release.
+At the first row, a new downward gesture moves the sheet.
+A tap on the title changes the height. The native control also supports the increment and decrement actions.
+
+On the web, move focus to the title. Press Up or End for large. Press Down or Home for medium.
+Press Enter or Space to change the height. Press Escape to close the sheet.
 
 ### Selection and motion
 

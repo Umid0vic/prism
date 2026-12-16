@@ -1,6 +1,46 @@
-# Prism 1.7 reference checks
+# Prism 1.8 reference checks
 
-## Glass between buttons
+## Expandable sheets
+
+The local SwiftUI editor uses medium and large detents and a zoom transition from the source button.
+On the iOS 27 simulator at 402 × 874 points, the medium sheet starts near y = 415.
+The large sheet starts near y = 63. The side margins decrease from about 8 points to zero.
+
+The [WWDC sheet sequence](https://developer.apple.com/videos/play/wwdc2025/356/?time=483) shows a flower behind the sheet.
+From 8:03 to 8:10, the sheet grows and the stem fades from view.
+The [source diagram](https://developer.apple.com/videos/play/wwdc2025/356/?time=432) shows the relationship between a control and an action sheet.
+Prism uses the source rectangle for the zoom and increases opacity as the sheet rises.
+
+The SwiftUI and Expo tests held a 262 point pull for three seconds.
+Both sheets reached large after release. The next drag moved the list below the header.
+A 235 point pull on the grip returned both sheets to medium. A final downward drag closed them.
+The SwiftUI title also permitted direct dismissal from large in a separate test.
+
+The Expo app uses a dark surface. The reference uses a light surface.
+The row heights, corner curves and source transitions still differ.
+The Expo Go tool button covered part of Done at large height.
+
+The simulator accepted text input without a visible software keyboard.
+The Chromium test covered a shorter viewport, touch, keyboard control, cancellation and a second drag during a spring.
+
+### Measurements
+
+One temporary Expo probe recorded 115 evaluations of the sheet geometry function through the return to medium.
+The median was 0.003 ms. The 95th percentile was 0.006 ms.
+One second during list scroll had zero geometry updates. The probe excludes layout, shader work and display time.
+
+The Chromium viewport was 402 × 874 CSS pixels. The top positions were 415.14, 153.14 and 12 pixels for medium, pull and large.
+This viewport had no top safe area. The sheet uses the safe area on devices with a larger inset.
+
+The first local run used a variable canvas size. The second used 256 × 384 pixels for the glass during motion.
+The text kept its full resolution. The 95th percentile of callback time per frame went from 26.9 to 10.3 ms.
+
+The median went from 0.1 to 7.3 ms. The two runs had different numbers of frames and concurrent loads.
+Both idle seconds had zero callbacks and zero draws. These single runs do not establish device performance.
+
+Run `node scripts/interaction.mjs https://prism.osmans.app` to repeat the browser checks.
+
+## Prism 1.7 glass between buttons
 
 The SwiftUI reference uses a glass effect container with a 12 point interaction distance.
 The four buttons have 10 point gaps. The Expo example uses the same dimensions and gaps.
@@ -125,7 +165,7 @@ The controls outside the panel group received a visual or source review. The 1.6
 | Alert | SwiftUI alert | Both widths are about 320 points on the simulator. Compare large text and the choice of color scheme. |
 | Popover | SwiftUI popover | Both widths are about 290 points. Prism uses a separate pointer and a close button. Compare the pointer seam. |
 | ActionSheet | SwiftUI confirmation dialog | The anchored panel is about 240 points wide. The original bottom layout remains available. Check a source near a side edge. |
-| Sheet | SwiftUI medium and large detents | The medium sheet floats above the bottom edge. Prism supports drag dismissal. It lacks continuous expansion to a large detent. |
+| Sheet | SwiftUI medium and large detents | The expandable sheet supports both heights. Compare the transition from dark to light and the scroll edge below the header. |
 | Dialog | SwiftUI form sheet | Prism keeps a central dialog. The phone reference expands a form to almost full height. |
 | GlassScene | SwiftUI image background | Prism samples a registered image. The system can sample live content. |
 | Glass | Regular and clear system glass | Compare the local color and contrast of both materials on the horizon. |
