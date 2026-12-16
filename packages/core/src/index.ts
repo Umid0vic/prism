@@ -1,5 +1,5 @@
 export { groupUniforms, groupInset, groupLimit, type GlassFace } from './group.js'
-export { fragment, sksl, groupSksl, vertex } from './shader.js'
+export { fragment, prefilteredSksl, sksl, groupSksl, vertex } from './shader.js'
 
 /** Unitless strengths are normalized to [0,1]. Blur is in logical pixels. */
 export interface Optics {

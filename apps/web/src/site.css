@@ -286,7 +286,7 @@
     sans-serif;
 }
 .pg-dialog[data-expandable] .photo-details {
-  background: light-dark(#ffffff66, #ffffff12);
+  background: light-dark(#ffffff33, #ffffff12);
 }
 .photo-details > button {
   width: 100%;

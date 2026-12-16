@@ -277,7 +277,7 @@ function Panel({
   const reveal = useAnimatedStyle(() => ({
     opacity: Math.min(1, Math.max(0, progress.value * 1.6 - 0.42)),
   }))
-  const tint = useAnimatedStyle(() => ({ opacity: 0.52 + 0.48 * geometry.value.opacity }))
+  const tint = useAnimatedStyle(() => ({ opacity: 0.32 + 0.68 * geometry.value.opacity }))
   return (
     <View style={styles.fill} onLayout={(e) => resize(e.nativeEvent.layout)}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#060a212c' }, dim]}>

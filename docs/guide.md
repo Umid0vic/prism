@@ -374,9 +374,23 @@ The [Apple design guide](https://developer.apple.com/documentation/technologyove
 
 There is one optical plane per outer surface. Buttons embedded in that surface share the surrounding glass so the scene does not overwrite the parent's contents. Switches, sliders, inputs and indicators are foreground controls. Use the scene or a card to supply their refracted backdrop.
 
+### Image detail
+
+Prism 1.11 uses the same scene coordinates for the original image and each reduced image.
+The rim can retain detail as the center becomes softer.
+WebGL uses the mipmaps of the scene texture.
+
+On native, the first liquid surface with blur above 1.5 requests three smaller images.
+All liquid surfaces in the scene can share them. The largest reduced image has a limit of 512 pixels per side.
+Prism releases the images when the source changes or the scene closes.
+If allocation fails, the shader uses the original image alone.
+
+No new props are necessary. Use the same image source throughout a drag.
+See [reference checks](coverage.md) for the measurements and limits.
+
 ## Rendering and limits
 
-- The custom path uses an explicit image that is centered and scaled to cover the scene. The renderer evaluates a rounded-rectangle signed distance, estimates the normal of a circular bevel, applies Snell's law at an index of 1.49 and adds the shallow convex face. It samples shifted image coordinates for each color channel. A weighted two-ring filter becomes narrower near the rim. Specular intensity follows the light direction and distance. Adaptive contrast compresses bright regions beneath white text. Test text contrast against your actual content.
+- The custom path uses an explicit image that is centered and scaled to cover the scene. The renderer evaluates a rounded-rectangle signed distance, estimates the normal of a circular bevel, applies Snell's law at an index of 1.49 and adds the shallow convex face. It samples shifted image coordinates for each color channel. The filter becomes narrower near the rim. Specular intensity follows the light direction and distance. Adaptive contrast compresses bright regions beneath white text. Test text contrast against your actual content.
 - The web renderer shares one WebGL2 program and framebuffer across scenes, with one texture per active scene. Pass `local` to fit a scene to its own container and unload its texture when it leaves the viewport. The default scene fits the viewport. It caps resolution at 2× and 2048 pixels per dimension, schedules geometry and pointer updates on animation frames, and restores after context loss. Use a same-origin or CORS-readable image. An unavailable context or unreadable image falls back to CSS blur and tint. If using a live DOM backdrop, omit GlassScene. Chromium then uses SVG displacement maps with separate color channels where available. Other engines fall back to platform backdrop blur or a dark fill.
 - Native uses a Skia image shader in liquid mode with a decoded scene. Without a usable image shader it tries the iOS system effect when available, then Expo blur, then tint. Use `mode="system"` to prefer system glass over the shader. Native system glass controls its own optics. Android blur requires API 31+ and a BlurTargetView ref, supplied by the scene or via `blurTarget`. The native peers must be linked into the host binary.
 - Both platforms support `mode="blur"` and `mode="solid"`. Reduced-motion preferences suppress elastic actions and light tracking. Reduced transparency on iOS and supported browsers selects opaque surfaces. The web dialog handles Escape. Provide accessible labels for controls.

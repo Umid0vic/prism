@@ -1,6 +1,6 @@
 {
   "name": "@prism-glass/native",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -14,7 +14,7 @@
     }
   },
   "dependencies": {
-    "@prism-glass/core": "1.10.0"
+    "@prism-glass/core": "1.11.0"
   },
   "peerDependencies": {
     "react": ">=19",

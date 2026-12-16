@@ -1,10 +1,12 @@
 import { useSharedValue, useDerivedValue, type SharedValue } from 'react-native-reanimated'
+import { prepareLevels } from './pyramid.js'
 import { Lamp, type FaceSignal } from './group.js'
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -23,6 +25,7 @@ import {
   Fill,
   Image as Texture,
   Blur,
+  TileMode,
   FilterMode,
   MipmapMode,
   type SkImage,
@@ -35,6 +38,7 @@ import {
   type Material,
   uniforms,
   sksl,
+  prefilteredSksl,
   groupSksl,
   groupUniforms,
   groupInset,
@@ -48,6 +52,7 @@ type Scene = {
   target: RefObject<View | null>
   size: Size
   image: SkImage | null
+  prepare?: () => SkImage[] | null
   config: Optics
   listeners: Set<() => void>
 }
@@ -71,29 +76,55 @@ export function GlassScene({
   const root = useRef<View>(null),
     target = useRef<View>(null)
   const [size, resize] = useState<Size>({ width: 0, height: 0 })
-  const [bitmap, set] = useState<{ source: number | string; image: SkImage } | null>(null)
+  const [bitmap, set] = useState<{
+    source: number | string
+    image: SkImage
+    prepare: () => SkImage[] | null
+  } | null>(null)
   const [listeners] = useState(() => new Set<() => void>())
   const error = useRef(onImageError)
   error.current = onImageError
   useEffect(() => {
     let active = true
+    let levels: SkImage[] | null | undefined
+    set(null)
     async function decode() {
       const uri = typeof source === 'string' ? source : Image.resolveAssetSource(source).uri
       const data = await Skia.Data.fromURI(uri)
+      if (!active) return
       const image = Skia.Image.MakeImageFromEncoded(data)
       if (!image) throw Error('Cannot decode scene image')
-      if (active) set({ source, image })
+      // Share one set across all liquid canvases until the source changes.
+      // Clear lenses and platform effects never request the extra images.
+      const prepare = () => {
+        if (!active) return null
+        if (levels === undefined)
+          levels = prepareLevels(image, { Skia, FilterMode, MipmapMode, TileMode })
+        return levels
+      }
+      set({ source, image, prepare })
     }
     decode().catch((e) => {
       if (active) error.current?.(e)
     })
     return () => {
       active = false
+      for (const level of levels ?? []) level.dispose()
     }
   }, [source])
   const image = bitmap?.source === source ? bitmap.image : null
   return (
-    <Context.Provider value={{ root, target, size, image, config: optics(config), listeners }}>
+    <Context.Provider
+      value={{
+        root,
+        target,
+        size,
+        image,
+        prepare: image ? bitmap?.prepare : undefined,
+        config: optics(config),
+        listeners,
+      }}
+    >
       <View
         {...rest}
         ref={root}
@@ -397,17 +428,19 @@ export function Card(props: GlassProps) {
   )
 }
 
-// Mount the worklet with a complete uniform set before Skia draws its first frame.
-function LiquidCanvas({
-  bounds,
-  faces,
-  shader,
-  image,
-  fit,
-  lamp,
-  reduced,
-  base,
-}: {
+const filteredEffects = new Map<boolean, SkRuntimeEffect | null>()
+function filteredEffect(row: boolean) {
+  if (!filteredEffects.has(row)) {
+    try {
+      filteredEffects.set(row, Skia.RuntimeEffect.Make(prefilteredSksl(row)))
+    } catch {
+      filteredEffects.set(row, null)
+    }
+  }
+  return filteredEffects.get(row)
+}
+
+type CanvasProps = {
   bounds?: SharedValue<Rect | null>
   faces?: FaceSignal[]
   shader: SkRuntimeEffect
@@ -416,28 +449,60 @@ function LiquidCanvas({
   lamp: SharedValue<{ x: number; y: number; contact: number } | null>
   reduced: boolean
   base: ReturnType<typeof uniforms>
-}) {
+}
+
+function LiquidCanvas(props: CanvasProps) {
+  const prepare = useContext(Context)?.prepare
+  const effect = props.base.haze > 1.5 && filteredEffect(!!props.faces)
+  const [levels, setLevels] = useState<SkImage[] | null>()
+  useLayoutEffect(() => {
+    if (effect && prepare) setLevels(prepare())
+  }, [effect, prepare])
+  if (effect && levels === undefined) return null
+  return effect && levels ? (
+    <Lens key="filtered" {...props} shader={effect} levels={levels} />
+  ) : (
+    <Lens key="single" {...props} />
+  )
+}
+
+// A different shader needs its complete set of uniforms on the first frame.
+function Lens({
+  bounds,
+  faces,
+  shader,
+  image,
+  fit,
+  lamp,
+  reduced,
+  base,
+  levels,
+}: CanvasProps & { levels?: SkImage[] }) {
+  const initial = levels ? { ...base, texels: levels[0]!.width() / fit.width } : base
   const params = useDerivedValue(() => {
     if (bounds?.value) {
       const { x, y, width, height } = bounds.value
-      return { ...base, extent: [width, height], origin: [base.origin[0]! + x, base.origin[1]! + y] }
+      return { ...initial, extent: [width, height], origin: [base.origin[0]! + x, base.origin[1]! + y] }
     }
     const p = reduced ? null : lamp.value
-    const values = p ? { ...base, lamp: [p.x, p.y], contact: p.contact } : base
+    const values = p ? { ...initial, lamp: [p.x, p.y], contact: p.contact } : initial
     return faces ? { ...values, ...groupUniforms(faces.map((face) => face.value)) } : values
   })
   return (
     <Canvas style={StyleSheet.absoluteFill}>
       <Fill>
         <Shader source={shader} uniforms={params}>
-          <ImageShader
-            image={image}
-            fit="fill"
-            rect={Skia.XYWHRect(0, 0, fit.width, fit.height)}
-            tx="clamp"
-            ty="clamp"
-            sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }}
-          />
+          {(levels ? [image, ...levels] : [image]).map((texture, index) => (
+            <ImageShader
+              key={index}
+              image={texture}
+              fit="fill"
+              rect={Skia.XYWHRect(0, 0, fit.width, fit.height)}
+              tx="clamp"
+              ty="clamp"
+              sampling={{ filter: FilterMode.Linear, mipmap: MipmapMode.None }}
+            />
+          ))}
         </Shader>
       </Fill>
     </Canvas>

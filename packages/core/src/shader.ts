@@ -44,19 +44,36 @@ vec3 groupField(vec2 p, inout vec2 mid, inout vec2 q, inout float glow){
   return vec3(n/max(.55,length(n)),mix(a.z,b.z,t)+k*t*(1.-t));
 }
 `
-function model(row: boolean) {
+function model(row: boolean, reduced = false) {
   return `
 uniform vec2 extent, origin, span, lamp, axis;
 uniform float corner, strength, splitRGB, haze, shine, automatic, depth, zoom, contact;
 
 vec3 filtered(vec2 p,float r,float footprint,vec2 ray){
-  if(footprint<=.6)return diffuse(p,r);
+  ${
+    reduced
+      ? `// The reduced images already integrate detail across the ray.
+  // Beyond the last level, widen the footprint in scene points.
+  if(r*texels>4.){
+    vec2 a=vec2(.65,.3)*sqrt(r*r-16./(texels*texels));
+    vec2 b=vec2(-a.y,a.x);
+    return (coarse.eval(p-a).rgb+coarse.eval(p+a).rgb+
+            coarse.eval(p-b).rgb+coarse.eval(p+b).rgb)*.25;
+  }
+  float width=max(r,.30*footprint);
+  vec3 center=sourceAt(p,width);
+  if(footprint<=.6 || width>=footprint*2.) return center;
+  vec2 stepRay=ray*min(9.,footprint)*.42;
+  vec3 sides=sourceAt(p-stepRay,width)+sourceAt(p+stepRay,width);
+  return mix(center,sides*.5,.5*smoothstep(.6,1.5,footprint)*(1.-smoothstep(1.,2.,width/footprint)));`
+      : `if(footprint<=.6)return diffuse(p,r);
   // Integrate along the compressed direction, preserving detail across it.
   vec2 stepRay=ray*min(9.,footprint)*.42;
   float width=max(r,.30*footprint);
   vec3 taps=sourceAt(p-stepRay,width)+2.*sourceAt(p,width)+sourceAt(p+stepRay,width);
   if(footprint>=1.5)return taps*.25;
-  return mix(diffuse(p,r),taps*.25,smoothstep(.6,1.5,footprint));
+  return mix(diffuse(p,r),taps*.25,smoothstep(.6,1.5,footprint));`
+  }
 }
 
 vec2 world(vec2 v){
@@ -156,6 +173,11 @@ vec4 lens(vec2 p){
 
   if(shine<=0.)return vec4(clamp(color,0.,1.)*mask,mask);
 
+  float exposure=shine*(1.+.26*lift);
+  float halo=exposure*(.080+.13*glow)*nearLight*nearLight*(1.-.52*scale);
+  if(d>=max(band,12.)${row ? ' && cellCount<=0.' : ''})
+    return vec4(clamp(color+halo,0.,1.)*mask,mask);
+
   // Use the opposite part of the actual scene as the environment reflected
   // by a grazing ray. The same edge can be dark or bright as it moves.
   float grazing=1.-sqrt(max(0.,1.-sine*sine));
@@ -163,7 +185,6 @@ vec4 lens(vec2 p){
   float line=exp(-pow(d/mix(.78,1.18,scale),2.));
   vec3 reflected=sourceAt(center-local*.86-normal*thickness*.18,1.6);
   float contrast=abs(luma(reflected)-luma(sourceAt(center+local,1.6)));
-  float exposure=shine*(1.+.26*lift);
   float reflectivity=clamp(exposure*(fresnel*sine+line*(.44+.36*contrast)),0.,1.);
   color=mix(color,reflected,reflectivity);
 
@@ -180,8 +201,7 @@ vec4 lens(vec2 p){
           .66*contrast*(1.-smoothstep(.25,.68,y))+.84*max(0.,normal.y)*(1.-y),0.,1.);
   color*=1.-exposure*shadow*(.26*line+.048*sine);
   color=mix(color,vec3(.98,.99,1.),clamp(exposure*energy*(line+.47*rim),0.,1.));
-  color+=exposure*(vec3(.78,.89,1.)*sine*(.105*spec+.14*spot+.024+.038*abs(normal.x))+
-          (.080+.13*glow)*nearLight*nearLight*(1.-.52*scale));
+  color+=halo+exposure*vec3(.78,.89,1.)*sine*(.105*spec+.14*spot+.024+.038*abs(normal.x));
   ${
     row
       ? `if(cellCount>0.){
@@ -202,7 +222,8 @@ uniform vec2 sceneSize;
 in vec2 uv;
 out vec4 result;
 vec3 sourceAt(vec2 p,float r){
-  float lod=log2(max(1.,r*float(textureSize(scene,0).x)/sceneSize.x*.53));
+  float width=r*mix(.53,1.05,smoothstep(2.,10.,r));
+  float lod=log2(max(1.,width*float(textureSize(scene,0).x)/sceneSize.x));
   return textureLod(scene,p/sceneSize,lod).rgb;
 }
 // Trilinear mip samples already integrate over square footprints.
@@ -210,14 +231,11 @@ vec3 diffuse(vec2 p,float r){
   if(r<.25) return sourceAt(p,0.);
   vec2 a=vec2(.48,.22)*r;
   vec2 b=vec2(-a.y,a.x);
-  return (sourceAt(p,r)*2.+sourceAt(p-a,r)+sourceAt(p+a,r)+
-          sourceAt(p-b,r)+sourceAt(p+b,r))/6.;
+  return (sourceAt(p-a,r)+sourceAt(p+a,r)+sourceAt(p-b,r)+sourceAt(p+b,r))*.25;
 }
 ${model(true)}
 void main(){ result=lens(uv*extent); }`
-function skia(row: boolean) {
-  return `
-uniform shader scene;
+const single = `
 float3 sourceAt(float2 p,float r){return scene.eval(p).rgb;}
 // The image child can lack mipmaps. Use a denser kernel in Skia.
 float3 diffuse(float2 p,float r){
@@ -229,9 +247,33 @@ float3 diffuse(float2 p,float r){
     c+=sourceAt(p+r*mix(.44,.94,t)*float2(cos(a),sin(a)),r)*(2.-t);
   }
   return c/21.;
+}`
+
+// The child images cover the same rectangle. Convert points to texels
+// of the finest reduced level before interpolation between adjacent levels.
+const pyramid = `
+uniform shader fine, mediumScene, coarse;
+uniform float texels;
+float3 sourceAt(float2 p,float r){
+  float w=r*texels;
+  if(w<=.12) return scene.eval(p).rgb;
+  if(w<1.) return mix(scene.eval(p).rgb,fine.eval(p).rgb,smoothstep(.12,1.,w));
+  if(w<2.) return mix(fine.eval(p).rgb,mediumScene.eval(p).rgb,w-1.);
+  if(w<4.) return mix(mediumScene.eval(p).rgb,coarse.eval(p).rgb,w*.5-1.);
+  return coarse.eval(p).rgb;
 }
-${model(row).replaceAll('vec2', 'float2').replaceAll('vec3', 'float3').replaceAll('vec4', 'float4')}
+`
+
+function skia(row: boolean, reduced = false) {
+  return `
+uniform shader scene;
+${reduced ? pyramid : single}
+${model(row, reduced).replaceAll('vec2', 'float2').replaceAll('vec3', 'float3').replaceAll('vec4', 'float4')}
 half4 main(float2 p){return half4(lens(p));}`
 }
 export const sksl = skia(false)
 export const groupSksl = skia(true)
+// Keep the single-image shaders available for callers without reduced images.
+export function prefilteredSksl(row: boolean) {
+  return skia(row, true)
+}

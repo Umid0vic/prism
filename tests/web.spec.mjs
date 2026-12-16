@@ -1,3 +1,5 @@
+import { fragment, vertex } from '@prism-glass/core'
+import { bands, checkTransmission, parameters } from './transmission.mjs'
 import { test, expect } from '@playwright/test'
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
 const ready = (page) => page.locator('.widget canvas[data-ready]')
@@ -143,10 +145,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.10.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.11.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.10.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.11.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -958,3 +960,65 @@ for (const kind of ['sheet', 'dialog']) {
     await expect(header).not.toHaveAttribute('data-edge')
   })
 }
+
+test('WebGL removes repeated detail and preserves color and position during a pull', async ({
+  page,
+}) => {
+  const result = await page.evaluate(
+    ({ vertex, fragment, source, frames }) => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 160
+      canvas.height = 176
+      const gl = canvas.getContext('webgl2')
+      const program = gl.createProgram()
+      for (const [type, code] of [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, fragment],
+      ]) {
+        const shader = gl.createShader(type)
+        gl.shaderSource(shader, code)
+        gl.compileShader(shader)
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader))
+        gl.attachShader(program, shader)
+      }
+      gl.linkProgram(program)
+      gl.useProgram(program)
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+      gl.texImage2D(
+        gl.TEXTURE_2D,
+        0,
+        gl.RGBA,
+        192,
+        192,
+        0,
+        gl.RGBA,
+        gl.UNSIGNED_BYTE,
+        new Uint8Array(source),
+      )
+      gl.generateMipmap(gl.TEXTURE_2D)
+      return frames.map((values) => {
+        const [width, height] = values.extent
+        gl.viewport(0, 0, width, height)
+        for (const [key, value] of Object.entries({ ...values, sceneSize: values.span })) {
+          const location = gl.getUniformLocation(program, key)
+          if (typeof value === 'number') gl.uniform1f(location, value)
+          else gl.uniform2fv(location, value)
+        }
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+        const pixels = new Uint8Array(height * 4)
+        gl.readPixels(80, 0, 1, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+        // WebGL reads the bottom row first.
+        new Uint32Array(pixels.buffer).reverse()
+        return Array.from(pixels)
+      })
+    },
+    {
+      vertex,
+      fragment,
+      source: Array.from(bands()),
+      frames: [parameters(0, 16), parameters(1.5, 16), parameters(20, 16), parameters(20, 0)],
+    },
+  )
+  checkTransmission(result)
+})

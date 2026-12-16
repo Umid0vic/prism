@@ -1,3 +1,6 @@
+import { bands, parameters, checkTransmission } from './transmission.mjs'
+import { prepareLevels } from '../packages/native/dist/pyramid.js'
+
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import CanvasKitInit from 'canvaskit-wasm'
@@ -14,6 +17,7 @@ import {
   optics,
   range,
   sksl,
+  prefilteredSksl,
   spring,
   leadingEdge,
   trailingEdge,
@@ -370,4 +374,102 @@ test('form tracks a pull without a medium stop and centers on wide screens', () 
     bottom: 90,
     opacity: 1,
   })
+})
+
+test('Skia removes repeated detail and preserves color and position during a pull', async () => {
+  const k = await CanvasKitInit()
+  // Run the native reduction steps with CanvasKit's object lifetime API.
+  const owned = (value) => {
+    value.dispose = () => value.delete()
+    return value
+  }
+  const Skia = {
+    Surface: {
+      Make(w, h) {
+        const surface = owned(k.MakeSurface(w, h))
+        const snapshot = surface.makeImageSnapshot.bind(surface)
+        surface.makeImageSnapshot = () => owned(snapshot())
+        return surface
+      },
+    },
+    XYWHRect: k.XYWHRect,
+    Paint: () => owned(new k.Paint()),
+    ImageFilter: { MakeBlur: (x, y, m) => owned(k.ImageFilter.MakeBlur(x, y, m, null)) },
+  }
+  const info = {
+    width: 192,
+    height: 192,
+    colorType: k.ColorType.RGBA_8888,
+    alphaType: k.AlphaType.Premul,
+    colorSpace: k.ColorSpace.SRGB,
+  }
+  const image = k.MakeImage(info, bands(), 192 * 4)
+  const levels = prepareLevels(image, { ...k, Skia })
+  assert.deepEqual(
+    levels.map((img) => img.width()),
+    [48, 24, 12],
+  )
+  const children = [image, ...levels].map((img) =>
+    img.makeShaderOptions(
+      k.TileMode.Clamp,
+      k.TileMode.Clamp,
+      k.FilterMode.Linear,
+      k.MipmapMode.None,
+      k.Matrix.scaled(192 / img.width(), 192 / img.height()),
+    ),
+  )
+  const surface = k.MakeSurface(160, 176)
+  const paint = new k.Paint()
+  const single = k.RuntimeEffect.Make(sksl, assert.fail)
+  const filtered = k.RuntimeEffect.Make(prefilteredSksl(false), assert.fail)
+  const group = k.RuntimeEffect.Make(prefilteredSksl(true), assert.fail)
+  function draw(blur, top = 16) {
+    const u = Object.values(parameters(blur, top)).flat()
+    const shader =
+      blur > 1.5
+        ? filtered.makeShaderWithChildren([0.25, ...u], children)
+        : single.makeShaderWithChildren(u, [children[0]])
+    paint.setShader(shader)
+    surface.getCanvas().drawPaint(paint)
+    const result = surface.getCanvas().readPixels(80, 0, { ...info, width: 1, height: 176 })
+    shader.delete()
+    return result
+  }
+  try {
+    checkTransmission([draw(0), draw(1.5), draw(20), draw(20, 0)])
+  } finally {
+    for (const obj of [paint, surface, group, filtered, single, ...children, ...levels, image])
+      obj.delete()
+  }
+})
+
+test('native image reduction caps dimensions and releases partial results on failure', () => {
+  const allocations = [],
+    released = []
+  const image = (w, h) => ({ width: () => w, height: () => h, dispose: () => released.push(w) })
+  const Skia = {
+    Surface: {
+      Make(w, h) {
+        allocations.push([w, h])
+        if (allocations.length === 3) return null
+        return {
+          getCanvas: () => ({ drawImageRectOptions() {} }),
+          makeImageSnapshot: () => image(w, h),
+          dispose: () => released.push('surface'),
+        }
+      },
+    },
+    Paint: () => ({ setImageFilter() {}, dispose: () => released.push('paint') }),
+    XYWHRect() {},
+    ImageFilter: { MakeBlur: () => ({ dispose: () => released.push('filter') }) },
+  }
+  const api = { Skia, FilterMode: {}, MipmapMode: {}, TileMode: {} }
+  assert.equal(prepareLevels(image(20, 20), api), null)
+  assert.equal(prepareLevels(image(8192, 4096), api), null)
+  assert.deepEqual(allocations, [
+    [1024, 512],
+    [512, 256],
+    [256, 128],
+  ])
+  assert.deepEqual(released, ['paint', 'surface', 'filter', 'paint', 'surface', 512, 1024])
 })

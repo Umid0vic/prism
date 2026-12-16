@@ -1,6 +1,67 @@
-# Prism 1.10 reference checks
+# Prism 1.11 reference checks
 
-## Header appearance
+## Color and detail through the sheet
+
+The local SwiftUI and Expo Go apps use the same dusk image.
+The iOS 27 simulator used a 402 × 874 point display and three pixels per point.
+In the dark appearance, the lake left horizontal bands behind the title field in Prism 1.10.
+Prism 1.11 shows a more gradual change of color. The tint opacity at medium height decreased from 52 to 32 percent.
+
+| Dark sheet at medium height | Mean absolute change per point | Luma range | Mean RGB |
+| --- | ---: | ---: | --- |
+| SwiftUI | 0.14 | 1.76 | 108, 81, 124 |
+| Expo 1.10 | 1.32 | 12.91 | 86, 66, 96 |
+| Expo 1.11 | 0.17 | 5.55 | 101, 74, 118 |
+
+The sample covers the title field between x = 160 inclusive and x = 290 exclusive.
+Each strip starts at an integer point and covers three pixel rows.
+The luma formula is 0.2126 R + 0.7152 G + 0.0722 B on a scale from 0 to 255.
+The range uses strip means from y = 529 through 563.
+The change compares each strip from 530 through 563 with the previous strip.
+
+In light mode, the same region had a mean luma of 162 in Expo and 165 in SwiftUI.
+The SwiftUI rows show more yellow at the left edge.
+The SwiftUI separators run from y = 566.7 to 826 points across six positions.
+The Expo separators run from 573 to 843 points. Photo 5 remains visible in SwiftUI only.
+
+Both Expo runs covered the pull to large height, list scroll, return to medium and dismissal.
+The image fades as the panel rises. At the end of the 262 point pull, the fill covers the image.
+
+### Shader checks
+
+The comparison used ten local backgrounds, a 386 × 451 point sheet and an 80 × 44 point control.
+The sheet used blur 20. The control used 0, 1.5 and 8.
+These values show the mean absolute luma difference between adjacent pixels along both axes before the tint.
+The sample excludes the outer 14 pixels. The scale runs from 0 to 255.
+
+| Scene | CanvasKit 1.10 | CanvasKit 1.11 | Chromium WebGL 1.10 | Chromium WebGL 1.11 |
+| --- | ---: | ---: | ---: | ---: |
+| Dusk | 0.87 | 0.21 | 0.30 | 0.24 |
+| Grid | 6.84 | 0.09 | 0.88 | 0.45 |
+| Horizon | 0.05 | 0.07 | 0.05 | 0.07 |
+
+The horizon has one sharp boundary. A lower value alone does not establish a better result.
+The pixel tests use separate color channels for repeated bands and a fixed horizon.
+With refraction off, the horizon stays in position as the top of the panel moves 16 points.
+The tests also check the color on each side and the contrast at low and zero blur.
+
+### Cost
+
+The three reduced dusk images use 517,328 bytes of RGBA data per scene.
+This excludes the original image, temporary buffers and any GPU copies.
+
+A temporary Expo probe measured 34.86 ms for the first request.
+Eight repeats on the same image took 4.78 to 9.91 ms each.
+The first request can include image decode. Prism reuses the result until the source changes or the scene closes.
+
+In one CanvasKit CPU run, the median time per dusk sheet draw decreased from 2,402 to 2,155 ms.
+The small control at blur 8 took 63 and 60 ms respectively.
+At blur 0 it took 35 and 37 ms. Each median covers five draws after one warm-up.
+These software raster times do not measure the GPU or predict device performance.
+
+The Android checks used Jest and a Hermes export. No Android device was available.
+
+## Prism 1.10 header appearance
 
 The SwiftUI reference and the two demos use a title field, a Favorite switch and 24 photo labels.
 The local iOS 27 simulator uses a 402 × 874 point display.
@@ -261,7 +322,7 @@ The controls outside the panel group received a visual or source review. The 1.6
 | Alert | SwiftUI alert | Both widths are about 320 points on the simulator. Compare large text and the choice of color scheme. |
 | Popover | SwiftUI popover | Both widths are about 290 points. Prism uses a separate pointer and a close button. Compare the pointer seam. |
 | ActionSheet | SwiftUI confirmation dialog | The anchored panel is about 240 points wide. The original bottom layout remains available. Check a source near a side edge. |
-| Sheet | SwiftUI medium and large detents | The expandable sheet supports both heights and appearances. The medium sheet transmits less color through its rows. |
+| Sheet | SwiftUI medium and large detents | The expandable sheet supports both heights and appearances. The row positions differ at medium height. |
 | Dialog | SwiftUI form sheet | The list passes under the header. Check the header actions at large text sizes. |
 | GlassScene | SwiftUI image background | Prism samples a registered image. The system can sample live content. |
 | Glass | Regular and clear system glass | Compare the local color and contrast of both materials on the horizon. |

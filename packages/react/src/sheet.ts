@@ -75,7 +75,7 @@ export function installSheet(
     style.top = bottom - box.bottom - box.height + 'px'
     el.toggleAttribute('data-opaque', box.opacity === 1)
     style.setProperty('--pg-radius', 36 * (1 - box.opacity) + 'px')
-    style.setProperty('--pg-opacity', String(0.52 + box.opacity * 0.48))
+    style.setProperty('--pg-opacity', String(0.32 + box.opacity * 0.68))
     // ResizeObserver handles size changes. Translations and resolution changes
     // also need a fresh sample when the dimensions stay constant.
     if (lift <= 0 || wasMoving !== moving) repaint?.(el.firstElementChild as HTMLElement)

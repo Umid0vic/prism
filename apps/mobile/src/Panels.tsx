@@ -190,7 +190,7 @@ function PhotoRows({
   return (
     <View
       style={{
-        backgroundColor: pick ? (light ? '#ffffff66' : '#ffffff12') : light ? 'white' : '#2c2c2e',
+        backgroundColor: pick ? (light ? '#ffffff33' : '#ffffff12') : light ? 'white' : '#2c2c2e',
         paddingHorizontal: 16,
         borderRadius: 24,
       }}
