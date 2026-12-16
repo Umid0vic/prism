@@ -117,36 +117,43 @@ function Demo({
           </IconButton>
         }
       />
-      <ScrollView
-        key={tool ?? tab}
-        onScroll={invalidate}
-        onContentSizeChange={invalidate}
-        scrollEventThrottle={16}
-        automaticallyAdjustKeyboardInsets
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={s.content}
-      >
-        <Screen>
-          {tool ? (
-            <>
-              {comparing && <Compare />}
-              <OpticsPanel {...{ settings, set, background, choose }} />
-            </>
-          ) : tab === 'Timer' ? (
-            <Timer timer={timer} />
-          ) : tab === 'Controls' ? (
-            <Controls notify={notify} />
-          ) : tab === 'Actions' ? (
-            <Actions notify={notify} />
-          ) : tab === 'Panels' ? (
-            <Panels />
-          ) : (
-            <Study />
-          )}
-        </Screen>
-      </ScrollView>
+      <View style={{ flex: 1 }}>
+        <ScrollView
+          key={tool ?? tab}
+          onScroll={invalidate}
+          onContentSizeChange={invalidate}
+          scrollEventThrottle={16}
+          automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={s.content}
+        >
+          <Screen>
+            {tool ? (
+              <>
+                {comparing && <Compare />}
+                <OpticsPanel {...{ settings, set, background, choose }} />
+              </>
+            ) : tab === 'Timer' ? (
+              <Timer timer={timer} />
+            ) : tab === 'Controls' ? (
+              <Controls notify={notify} />
+            ) : tab === 'Actions' ? (
+              <Actions notify={notify} />
+            ) : tab === 'Panels' ? (
+              <Panels />
+            ) : (
+              <Study />
+            )}
+          </Screen>
+        </ScrollView>
+        {!!message && (
+          <Toast key={message} style={s.toast} onDismiss={() => notify('')}>
+            {message}
+          </Toast>
+        )}
+      </View>
       <TabBar
         label="Demos"
         items={tabs}
@@ -158,11 +165,6 @@ function Demo({
         }}
         style={{ maxWidth: 440, width: '100%', alignSelf: 'center' }}
       />
-      {!!message && (
-        <Toast key={message} style={s.toast} onDismiss={() => notify('')}>
-          {message}
-        </Toast>
-      )}
     </SafeAreaView>
   )
 }

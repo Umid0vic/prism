@@ -137,8 +137,29 @@ export const catalog = [
     'Surfaces',
     'dusk',
     'Group related content on one refractive surface.',
-    'Add padding around text so the curved shoulder stays clear of the content. Use a stronger tint on busy images.',
-    surface,
+    'Press the weather card to change the material. For a card with separate controls, omit the card action.',
+    [
+      ...surface,
+      [
+        'onClick / onPress',
+        '() => void',
+        'Optional action for the entire card. Give the card an accessible label.',
+      ],
+    ],
+  ),
+  entry(
+    'checkbox',
+    'Checkbox',
+    'Inputs',
+    'alps',
+    'Select an option in a form. Tap the box or its label.',
+    'Use a separate checkbox for each option. Press Space to change the selection on the web.',
+    [
+      ...input,
+      ['checked', 'boolean', 'The current selection.'],
+      ['onChange', '(next: boolean) => void', 'Receives the next selection.'],
+      ['accentColor', 'string', 'Fill color for the check mark background.'],
+    ],
   ),
   entry(
     'dock',
@@ -228,7 +249,7 @@ export const catalog = [
     'Overlays',
     'wave',
     'Open a centered dialog or a form that fills the phone below the status bar.',
-    'Edit the title or select Favorite. Select Done to save the changes. Select Close to discard them.',
+    'Select Quick view to see the photo. Use Open dialog to edit the title or select Favorite. Select Done to save the changes.',
     [
       ...overlay,
       ['colorScheme', "'light' | 'dark'", 'Set a fixed appearance for custom form content.'],
@@ -412,4 +433,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.11.0'
+export const version = '1.12.0'

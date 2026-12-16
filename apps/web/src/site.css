@@ -243,7 +243,7 @@
 }
 .preview-scene .pg-switch .pg-cap {
   top: 5px;
-  left: 5px;
+  inset-inline-start: 5px;
   width: 56px;
   height: 46px;
   box-shadow:
@@ -277,6 +277,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.photo-summary h2 {
+  padding-inline-end: 40px;
+  margin: 0 0 18px;
+  font:
+    650 22px system-ui,
+    sans-serif;
+  letter-spacing: -0.025em;
+}
+.photo-summary h2 svg {
+  color: #ff6572;
+  margin-inline-start: 10px;
+}
+.photo-summary img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1.65;
+  max-height: 36dvh;
+  object-fit: cover;
+  border-radius: 16px;
+}
+.photo-summary > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+  margin-top: 18px;
+}
+.photo-summary p {
+  margin: 0;
+}
 .photo-details {
   border-radius: 24px;
   padding-inline: 16px;
@@ -286,6 +316,7 @@
     sans-serif;
 }
 .pg-dialog[data-expandable] .photo-details {
+  --photo-height: 52px;
   background: light-dark(#ffffff33, #ffffff12);
 }
 .photo-details > button {
@@ -304,11 +335,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 54px;
+  min-height: var(--photo-height, 54px);
   border-top: 1px solid light-dark(#0001, #fff2);
 }
 .pg-dialog:is([data-form], [data-expandable]) .photo-details .pg-field {
-  min-height: 54px;
+  min-height: var(--photo-height, 54px);
   padding-inline: 0;
   background: transparent;
 }

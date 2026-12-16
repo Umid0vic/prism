@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { clamp, panelFrame, spring, type PanelKind } from '@prism-glass/core'
+import { clamp, panelFrame, panelMotion, sampleTrack, spring, type PanelKind } from '@prism-glass/core'
 
 import { installSheet } from './sheet.js'
 
@@ -119,6 +119,11 @@ export function usePanel(
       el.style.setProperty('--pg-vw', view.width + 'px')
       const box = source?.isConnected ? source.getBoundingClientRect() : undefined
       const dest = panelFrame(kind, view, { width: el.offsetWidth, height: el.offsetHeight }, box)
+      if (kind === 'alert' || kind === 'dialog') {
+        dest.dx = 0
+        dest.dy = kind === 'alert' ? 12 : 22
+        dest.sx = dest.sy = kind === 'alert' ? 0.9 : 0.93
+      }
       if (dest.anchored || source || h < window.innerHeight - 30) {
         el.style.margin = '0'
         el.style.inset = dest.y + 'px auto auto ' + dest.x + 'px'
@@ -159,6 +164,8 @@ export function usePanel(
     if (open) keep(true)
     else exit.current?.()
     const target = Number(open)
+    const tracks = panelMotion(kind, el.classList.contains('pg-anchored'), open)
+    const editor = expandable || form
     const reduce = matchMedia('(prefers-reduced-motion: reduce)')
     let frame = 0,
       last = performance.now()
@@ -169,23 +176,40 @@ export function usePanel(
         motion,
         reduce.matches
           ? { position: target, velocity: 0 }
-          : spring(motion, target, dt, 520, form ? 45 : 33),
+          : spring(
+              motion,
+              target,
+              dt,
+              editor ? 520 : tracks.stiffness,
+              editor ? (form ? 45 : 33) : tracks.damping,
+            ),
       )
       const p = motion.position
       const done = Math.abs(target - p) < 0.002 && Math.abs(motion.velocity) < 0.08
+      const value = done ? target : Math.max(0, p)
+      const at = (out: number[]) => sampleTrack(value, tracks.input, out)
       el.style.setProperty(
         '--pg-remaining',
-        String(done ? 1 - target : 1 - (form ? clamp(p) : Math.max(0, p))),
+        String(1 - (editor ? (form ? clamp(value) : value) : at(tracks.travelY))),
       )
-      el.style.setProperty('--pg-reveal', String(clamp(p * 1.6 - 0.42)))
-      el.style.opacity = String(clamp(p * 4))
+      if (tracks.popup) {
+        el.style.setProperty('--pg-x-left', String(1 - at(tracks.travelX)))
+        el.style.setProperty('--pg-width-left', String(1 - at(tracks.width)))
+        el.style.setProperty('--pg-height-left', String(1 - at(tracks.height)))
+      }
+      el.style.setProperty(
+        '--pg-reveal',
+        String(editor ? clamp(value * 1.6 - 0.42) : at(tracks.reveal)),
+      )
+      el.style.opacity = String(clamp(value * (tracks.centered && !editor ? 1.4 : 4)))
+      if (done) Object.assign(motion, { position: target, velocity: 0 })
       if (el.firstElementChild instanceof HTMLElement) repaint?.(el.firstElementChild)
       if (!done) frame = requestAnimationFrame(step)
       else if (!open) keep(false)
     }
     step(last)
     return () => cancelAnimationFrame(frame)
-  }, [mounted, open, motion, repaint, form])
+  }, [mounted, open, motion, repaint, form, expandable, kind])
   const distance = (e: PointerEvent) => Math.max(0, e.clientY - (drag.current?.start ?? e.clientY))
   const handle = {
     onPointerDown(e: PointerEvent) {

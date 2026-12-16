@@ -167,6 +167,8 @@ function pipeline(image: HTMLImageElement) {
       // Keep the backing store stable as the panel transforms. Sample its current screen rect.
       const panel =
         surface.classList.contains('pg-button-surface') ||
+        surface.classList.contains('pg-card') ||
+        surface.classList.contains('pg-cap') ||
         surface.parentElement?.classList.contains('pg-dialog')
       // During a sheet drag, reuse a small buffer for the blurred layer.
       // Its uniforms still use screen coordinates. Text stays at full resolution.

@@ -7,6 +7,9 @@ import CanvasKitInit from 'canvaskit-wasm'
 import {
   cover,
   panelFrame,
+  panelMotion,
+  sampleTrack,
+  contactPose,
   formMetrics,
   sheetMetrics,
   sheetGeometry,
@@ -472,4 +475,22 @@ test('native image reduction caps dimensions and releases partial results on fai
     [256, 128],
   ])
   assert.deepEqual(released, ['paint', 'surface', 'filter', 'paint', 'surface', 512, 1024])
+})
+
+test('panel tracks preserve their endpoints and shape through a reversal', () => {
+  for (const kind of ['menu', 'popover', 'actions', 'dialog', 'alert', 'sheet']) {
+    const enter = panelMotion(kind, true, true),
+      exit = panelMotion(kind, true, false)
+    for (const axis of ['travelX', 'travelY', 'width', 'height', 'reveal']) {
+      assert.equal(sampleTrack(0, enter.input, enter[axis]), 0)
+      assert.equal(sampleTrack(1, enter.input, enter[axis]), 1)
+      assert.deepEqual(enter[axis], exit[axis])
+    }
+    assert.ok(exit.stiffness > enter.stiffness)
+    if (enter.popup) assert.ok(enter.width[1] > enter.height[1])
+  }
+  assert.ok(!panelMotion('actions', false, true).popup)
+  const pose = contactPose(60, 2000, -2000, true)
+  assert.ok(pose.x <= 11 && pose.y >= -7)
+  assert.ok(contactPose(100, 0, 0, true, true).sx < 1)
 })

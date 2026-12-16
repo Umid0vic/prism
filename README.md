@@ -2,7 +2,7 @@
 <p align="center">
   <strong>Liquid glass components for React and React Native</strong><br>
   <a href="https://prism.osmans.app">Live demo</a> ·
-  <a href="https://prism.osmans.app/components">26 components</a> ·
+  <a href="https://prism.osmans.app/components">27 components</a> ·
   <a href="https://prism.osmans.app/docs">Documentation</a> ·
   <a href="https://prism.osmans.app/playground">Playground</a>
 </p>

@@ -4,6 +4,7 @@ import {
   isValidElement,
   Fragment,
   useLayoutEffect,
+  useImperativeHandle,
   createContext,
   useContext,
   useEffect,
@@ -27,7 +28,6 @@ import {
   materialOptics,
   type Material,
   type Optics,
-  spring,
   clamp,
   range,
   type RangeOptions,
@@ -35,6 +35,8 @@ import {
   type ButtonVariant,
 } from '@prism-glass/core'
 import { Group, Grouped } from './group.js'
+import { useThumb } from './switch.js'
+import { useContact } from './contact.js'
 import { track } from './input.js'
 import { useLiquid } from './liquid.js'
 import { SceneRenderer } from './renderer.js'
@@ -288,31 +290,32 @@ export function Glass({
     </div>
   )
 }
-export function Card(props: SurfaceProps) {
-  return <Glass {...props} className={'pg-card ' + (props.className ?? '')} />
-}
-function usePress() {
-  const { scene, inside } = useContext(Context)
-  const repaint = inside ? undefined : scene?.repaint
-  const [state] = useState(() => ({ frame: 0, position: 1, velocity: 0 }))
-  useEffect(() => () => cancelAnimationFrame(state.frame), [state])
-  return (node: HTMLElement, target: number) => {
-    cancelAnimationFrame(state.frame)
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      node.style.scale = ''
-      return
-    }
-    let last = performance.now()
-    const step = (time: number) => {
-      Object.assign(state, spring(state, target, (time - last) / 1000))
-      last = time
-      node.style.scale = String(state.position)
-      const surface = node.querySelector<HTMLElement>('.pg-button-surface')
-      if (surface) repaint?.(surface)
-      if (state.position !== target) state.frame = requestAnimationFrame(step)
-    }
-    state.frame = requestAnimationFrame(step)
-  }
+export function Card({ ref: external, ...props }: SurfaceProps) {
+  const { scene } = useContext(Context)
+  const active = !!props.onClick && String(props['aria-disabled']) !== 'true'
+  const ref = useContact<HTMLDivElement>(active && 'card', scene)
+  useImperativeHandle(external, () => ref.current!, [])
+  return (
+    <Glass
+      ref={ref}
+      role={props.onClick ? 'button' : undefined}
+      tabIndex={active ? 0 : undefined}
+      {...props}
+      onClick={active ? props.onClick : undefined}
+      onKeyDown={(e) => {
+        props.onKeyDown?.(e)
+        if (!active || e.defaultPrevented || e.target !== e.currentTarget) return
+        if (e.key === ' ') e.preventDefault()
+        if (e.key === 'Enter' && !e.repeat) e.currentTarget.click()
+      }}
+      onKeyUp={(e) => {
+        props.onKeyUp?.(e)
+        if (active && !e.defaultPrevented && e.target === e.currentTarget && e.key === ' ')
+          e.currentTarget.click()
+      }}
+      className={'pg-card ' + (props.className ?? '')}
+    />
+  )
 }
 export function ButtonGroup(props: { label: string; gap?: number; children: ReactNode }) {
   const { scene, settings, inside } = useContext(Context)
@@ -348,16 +351,18 @@ export function Button({
   ...props
 }: ButtonProps) {
   const grouped = useContext(Grouped)
-  const { inside, vars, layer } = useLens(
+  const { inside, scene, vars, layer } = useLens(
     radius,
     grouped === 'shared' || variant === 'plain' ? 'solid' : mode,
     config,
     undefined,
     material,
   )
-  const animate = usePress()
-  const press = grouped ? () => {} : animate
-  const pressedScale = variant === 'glass' && !inside ? 1.07 : 0.95
+  const ref = useContact<HTMLButtonElement>(
+    !grouped && !props.disabled && (inside || variant === 'plain' ? 'inset' : 'button'),
+    inside ? undefined : scene,
+  )
+  useImperativeHandle(props.ref, () => ref.current!, [])
   const content = (
     <>
       {!inside && variant !== 'plain' && (
@@ -375,34 +380,7 @@ export function Button({
       className={'pg-btn ' + className}
       style={inside ? style : { borderRadius: radius, ...style }}
       {...props}
-      onKeyDown={(e) => {
-        if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) press(e.currentTarget, pressedScale)
-        props.onKeyDown?.(e)
-      }}
-      onKeyUp={(e) => {
-        if (e.key === ' ' || e.key === 'Enter') press(e.currentTarget, 1)
-        props.onKeyUp?.(e)
-      }}
-      onBlur={(e) => {
-        press(e.currentTarget, 1)
-        props.onBlur?.(e)
-      }}
-      onPointerDown={(e) => {
-        press(e.currentTarget, pressedScale)
-        props.onPointerDown?.(e)
-      }}
-      onPointerUp={(e) => {
-        press(e.currentTarget, 1)
-        props.onPointerUp?.(e)
-      }}
-      onPointerCancel={(e) => {
-        press(e.currentTarget, 1)
-        props.onPointerCancel?.(e)
-      }}
-      onPointerLeave={(e) => {
-        press(e.currentTarget, 1)
-        props.onPointerLeave?.(e)
-      }}
+      ref={ref}
     >
       {grouped ? <span className="pg-face">{content}</span> : content}
     </button>
@@ -413,6 +391,43 @@ export function IconButton(props: ComponentProps<typeof Button> & { 'aria-label'
 }
 export function TextField(props: ComponentProps<'input'>) {
   return <input {...props} className={'pg-field ' + (props.className ?? '')} />
+}
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+  disabled,
+  accentColor = '#007aff',
+}: {
+  label: string
+  checked: boolean
+  onChange: (next: boolean) => void
+  disabled?: boolean
+  accentColor?: string
+}) {
+  return (
+    <Button
+      role="checkbox"
+      aria-checked={checked}
+      className="pg-checkbox"
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+    >
+      <span aria-hidden style={{ '--pg-accent': accentColor } as CSSProperties}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path
+            d="M3 8.5 6.5 12 13 4"
+            pathLength="1"
+            stroke="white"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
+      {label}
+    </Button>
+  )
 }
 export function Switch({
   accentColor,
@@ -428,30 +443,8 @@ export function Switch({
   label: string
 }) {
   const { layer, scene } = useLens(999, 'liquid')
-  const cap = useRef<HTMLSpanElement>(null)
-  const position = useRef({ position: Number(checked), velocity: 0 })
-  useLayoutEffect(() => {
-    const el = cap.current
-    if (!el) return
-    const target = Number(checked)
-    const snap = matchMedia('(prefers-reduced-motion: reduce)').matches
-    let frame = 0,
-      last = performance.now()
-    const draw = (time: number) => {
-      position.current = snap
-        ? { position: target, velocity: 0 }
-        : spring(position.current, target, (time - last) / 1000, 245, 23)
-      last = time
-      const { position: x, velocity } = position.current
-      el.style.transform = 'translateX(calc(' + x + ' * var(--pg-travel, 22px)))'
-      el.style.scale = String(1 + Math.min(0.2, Math.abs(velocity) * 0.018)) + ' 1'
-      el.style.setProperty('--pg-clear', String(Math.min(0.96, 0.38 + Math.abs(velocity) * 0.08)))
-      scene?.repaint(el)
-      if (x !== target) frame = requestAnimationFrame(draw)
-    }
-    draw(last)
-    return () => cancelAnimationFrame(frame)
-  }, [scene, checked])
+  const { cap, change } = useThumb(checked, rest.disabled, scene)
+  change.current = onChange
   return (
     <button
       type="button"

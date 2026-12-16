@@ -1,7 +1,7 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { buttonResponse, spring, type ButtonContact, groupInset, type Optics } from '@prism-glass/core'
 import type { SceneRenderer } from './renderer.js'
-import { track } from './input.js'
+import { track, rowKeys } from './input.js'
 
 export const Grouped = createContext<false | true | 'shared'>(false)
 const rest = (position: number) => ({ position, velocity: 0 })
@@ -111,6 +111,15 @@ export function Group({
       x = down && px != null ? px : box.x + box.width / 2
       y = down && py != null ? py : box.y + box.height / 2
       aim({ source: source.box, dx: (px ?? x) - x, dy: (py ?? y) - y, pressed })
+      // A quick tap also nudges the adjacent faces before the spring returns.
+      if (down)
+        for (const item of cells) {
+          if (item.button.disabled) continue
+          for (const axis of axes) {
+            const point = item.state[axis]
+            point.velocity = (item.goal[axis] - point.position) * 18
+          }
+        }
     }
     const stop = track(row, (e) => {
       if (!e || media.matches) return release()
@@ -144,6 +153,7 @@ export function Group({
       }
     }
     row.addEventListener('click', click, true)
+    row.addEventListener('keydown', rowKeys)
     row.addEventListener('keydown', key)
     row.addEventListener('keyup', key)
     row.addEventListener('focusout', blur)
@@ -152,6 +162,7 @@ export function Group({
       stop()
       cancelAnimationFrame(frame)
       row.removeEventListener('click', click, true)
+      row.removeEventListener('keydown', rowKeys)
       row.removeEventListener('keydown', key)
       row.removeEventListener('keyup', key)
       row.removeEventListener('focusout', blur)

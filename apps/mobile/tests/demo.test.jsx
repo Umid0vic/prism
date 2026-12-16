@@ -1,8 +1,10 @@
 import React from 'react'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import App from '../src/App'
 import {
   Card,
+  Checkbox,
+  Switch,
   Progress,
   Sheet,
   Dialog,
@@ -320,7 +322,7 @@ test.each(['sheet', 'form'])('%s keeps the list under the header and honors fixe
   )
   const view = render(panel('light'))
   const list = screen.getByLabelText('Editor')
-  expect(list.props.contentContainerStyle.paddingTop).toBe(104)
+  expect(list.props.contentContainerStyle.paddingTop).toBe(kind === 'sheet' ? 100 : 104)
   expect(list.props.scrollIndicatorInsets.top).toBe(kind === 'sheet' ? 70 : 74)
   expect(StyleSheet.flatten(screen.getByText('Photo').props.style).color).toBe('#111')
   expect(StyleSheet.flatten(screen.getByLabelText('Title').props.style).color).toBe('#111')
@@ -334,9 +336,8 @@ test('iOS Reduce Transparency removes the header glass', async () => {
   if (Platform.OS !== 'ios') return
   isGlassEffectAPIAvailable.mockReturnValue(true)
   isLiquidGlassAvailable.mockReturnValue(true)
-  const preference = jest
-    .spyOn(AccessibilityInfo, 'isReduceTransparencyEnabled')
-    .mockResolvedValue(true)
+  const preference = AccessibilityInfo.isReduceTransparencyEnabled
+  AccessibilityInfo.isReduceTransparencyEnabled = jest.fn().mockResolvedValue(true)
   try {
     const view = render(
       <Dialog open form label="Editor" onClose={() => {}}>
@@ -348,8 +349,53 @@ test('iOS Reduce Transparency removes the header glass', async () => {
       expect(JSON.stringify(view.toJSON())).not.toContain('GlassView')
     })
   } finally {
-    preference.mockRestore()
+    AccessibilityInfo.isReduceTransparencyEnabled = preference
     isGlassEffectAPIAvailable.mockReturnValue(false)
     isLiquidGlassAvailable.mockReturnValue(false)
   }
 })
+
+test('checkbox uses the controlled value and disables its entire target', async () => {
+  const change = jest.fn()
+  const view = (checked, disabled) => (
+    <Checkbox label="Keep offline" checked={checked} disabled={disabled} onChange={change} />
+  )
+  const { rerender } = render(view(false, false))
+  await act(async () => {})
+  const box = () => screen.getByRole('checkbox', { name: 'Keep offline' })
+  fireEvent.press(box())
+  expect(change).toHaveBeenCalledWith(true)
+  expect(box().props.accessibilityState.checked).toBe(false)
+  rerender(view(true, true))
+  fireEvent.press(box())
+  expect(change).toHaveBeenCalledTimes(1)
+  expect(box().props.accessibilityState.checked).toBe(true)
+})
+test('an actionable card exposes one button and leaves a passive card alone', () => {
+  const press = jest.fn()
+  render(
+    <>
+      <Card accessibilityLabel="Forecast" onPress={press}>
+        <Text>22°</Text>
+      </Card>
+      <Card>
+        <Text>Clouds</Text>
+      </Card>
+    </>,
+  )
+  fireEvent.press(screen.getByRole('button', { name: 'Forecast' }))
+  expect(press).toHaveBeenCalledTimes(1)
+  expect(screen.getAllByRole('button')).toHaveLength(1)
+})
+if (Platform.OS === 'android')
+  test('switch drag previews before release', () => {
+    const change = jest.fn()
+    render(<Switch label="Sound" value={true} onChange={change} />)
+    const toggle = screen.getByRole('switch')
+    fireEvent(toggle, 'pressIn', { nativeEvent: { pageX: 60 } })
+    fireEvent(toggle, 'touchMove', { nativeEvent: { pageX: 35 } })
+    expect(change).not.toHaveBeenCalled()
+    fireEvent(toggle, 'pressOut')
+    fireEvent.press(toggle)
+    expect(change).toHaveBeenCalledWith(false)
+  })

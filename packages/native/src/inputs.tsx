@@ -39,14 +39,12 @@ export function Switch({ accentColor = '#34c759', ...props }: SwitchProps) {
 
 function GlassSwitch({ label, value, onChange, disabled, accentColor }: SwitchProps) {
   const [pressed, press] = useState(false)
-  const [drag, setDrag] = useState<number>()
   const start = useRef(0)
   const lastDrag = useRef<number | undefined>(undefined)
-  const shift = useSpring(drag ?? Number(value), drag != null)
+  const shift = useSpring(Number(value), pressed)
   const scale = useSpring(pressed ? 1.22 : 1, false, 1)
   const reset = () => {
     press(false)
-    setDrag(undefined)
   }
   return (
     <Pressable
@@ -65,12 +63,13 @@ function GlassSwitch({ label, value, onChange, disabled, accentColor }: SwitchPr
         const dx = (e.nativeEvent.pageX - start.current) * (I18nManager.isRTL ? -1 : 1)
         if (lastDrag.current != null || Math.abs(dx) > 4) {
           lastDrag.current = Math.max(0, Math.min(1, Number(value) + dx / 22))
-          setDrag(lastDrag.current)
+          shift.setValue(lastDrag.current)
         }
       }}
       onPressOut={reset}
       onPress={() => {
-        onChange(lastDrag.current == null ? !value : lastDrag.current >= 0.5)
+        const next = lastDrag.current == null ? !value : lastDrag.current >= 0.5
+        if (next !== value) onChange(next)
         lastDrag.current = undefined
       }}
     >
@@ -186,7 +185,13 @@ function GlassSlider({ label, value, onChange, disabled, accentColor, ...options
           styles.thumb,
           styles.knob,
           held && styles.clear,
-          { start: offset, transform: [{ scaleX: scale }, { scaleY: scale }] },
+          {
+            start: offset,
+            transform: [
+              { scaleX: scale },
+              { scaleY: scale.interpolate({ inputRange: [1, 1.24], outputRange: [1, 1.14] }) },
+            ],
+          },
         ]}
       />
     </View>

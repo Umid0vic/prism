@@ -1,4 +1,4 @@
-import { onRelease } from './input.js'
+import { onRelease, rowKeys } from './input.js'
 import { useLayoutEffect, useRef } from 'react'
 import { leadingEdge, trailingEdge, liquidShape, spring, type SpringState } from '@prism-glass/core'
 
@@ -219,6 +219,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
     }
     refresh.current = update
     media.addEventListener('change', update)
+    if (!navigation) row.addEventListener('keydown', rowKeys)
     row.addEventListener('pointerover', hover)
     row.addEventListener('pointerleave', leave)
     row.addEventListener('pointerdown', down)
@@ -227,6 +228,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
     return () => {
       refresh.current = undefined
       media.removeEventListener('change', update)
+      row.removeEventListener('keydown', rowKeys)
       row.removeEventListener('pointerover', hover)
       row.removeEventListener('pointerleave', leave)
       row.removeEventListener('pointerdown', down)

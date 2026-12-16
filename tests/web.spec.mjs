@@ -145,10 +145,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.11.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.12.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.11.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.12.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -175,7 +175,7 @@ test('catalog filters, compact navigation and page links work on mobile', async 
   await page.goto('/')
   await click(page, 'Menu')
   await page.getByRole('link', { name: 'Components', exact: true }).click()
-  await expect(page.locator('.example-tile')).toHaveCount(26)
+  await expect(page.locator('.example-tile')).toHaveCount(27)
   await click(page, 'Overlays')
   await expect(page.locator('.example-tile')).toHaveCount(6)
   await click(page, 'Open sheet')
@@ -1021,4 +1021,131 @@ test('WebGL removes repeated detail and preserves color and position during a pu
     },
   )
   checkTransmission(result)
+})
+
+test('quick taps draw a pulse and held buttons follow the pointer until cancellation', async ({
+  page,
+}) => {
+  await page.goto('/docs/button')
+  const face = page.getByRole('button', { name: 'Favorite', exact: true })
+  const pulse = await face.evaluate(async (node) => {
+    const point = { bubbles: true, isPrimary: true, pointerType: 'touch', pointerId: 13, button: 0 }
+    node.dispatchEvent(new PointerEvent('pointerdown', point))
+    node.dispatchEvent(new PointerEvent('pointerup', point))
+    await new Promise(requestAnimationFrame)
+    return parseFloat(node.style.scale)
+  })
+  expect(pulse).toBeGreaterThan(1)
+  await expect(face).toHaveCSS('scale', 'none')
+  const b = await face.boundingBox()
+  await page.mouse.move(b.x + 40, b.y + 24)
+  await page.mouse.down()
+  await page.mouse.move(b.x + 94, b.y + 24, { steps: 5 })
+  await expect.poll(() => face.evaluate((n) => parseFloat(n.style.translate))).toBeGreaterThan(4)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(face).toHaveCSS('scale', 'none')
+  await page.mouse.up()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await face.press('Space')
+  await frame(page)
+  await expect(face).toHaveCSS('scale', 'none')
+})
+
+test('drag commits the switch once, cancellation restores it and Space still works', async ({
+  page,
+}) => {
+  await page.goto('/docs/switch')
+  const control = page.getByRole('switch', { name: 'Notifications' })
+  const { x, y, width, height } = await control.boundingBox()
+  const drag = async (reverse = false) => {
+    await page.mouse.move(x + width * (reverse ? 0.25 : 0.75), y + height / 2)
+    await page.mouse.down()
+    await page.mouse.move(x + width * (reverse ? 0.75 : 0.25), y + height / 2, { steps: 5 })
+  }
+  await drag()
+  await page.mouse.up()
+  await expect(control).toHaveAttribute('aria-checked', 'false')
+  await drag(true)
+  await page.mouse.move(x + width * 0.75, y - 36)
+  await page.mouse.up()
+  await expect(control).toHaveAttribute('aria-checked', 'false')
+  await control.press('Space')
+  await expect(control).toHaveAttribute('aria-checked', 'true')
+})
+
+test('keyboard selection, checkbox and card share accessible activation', async ({ page }) => {
+  await page.goto('/docs/segmented-control')
+  const row = page.getByRole('group', { name: 'Period' })
+  const choices = row.getByRole('button')
+  await choices.nth(1).press('End')
+  await expect(choices.last()).toBeFocused()
+  await expect(choices.last()).toHaveAttribute('aria-pressed', 'true')
+  await row.evaluate((el) => (el.dir = 'rtl'))
+  await page.keyboard.press('ArrowLeft')
+  await expect(choices.first()).toBeFocused()
+  await page.goto('/docs/checkbox')
+  const box = page.getByRole('checkbox', { name: 'Keep offline' })
+  await box.press('Space')
+  await expect(box).toBeChecked()
+  await box.click()
+  await expect(box).not.toBeChecked()
+  await page.goto('/docs/card')
+  const card = page.getByRole('button', { name: 'Clear glass' })
+  await card.press('Space')
+  await expect(card).toHaveAttribute('aria-pressed', 'true')
+  await card.press('Enter')
+  await expect(card).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('centered dialog restores its trigger after early dismissal', async ({ page }) => {
+  await page.goto('/docs/dialog')
+  const trigger = page.getByRole('button', { name: 'Quick view' })
+  await trigger.click()
+  const panel = page.getByRole('dialog', { name: 'Quick view' })
+  await expect(panel).toBeAttached()
+  await expect(panel).toHaveCSS('--pg-dx', '0px')
+  await page.keyboard.press('Escape')
+  await expect(trigger).toBeFocused()
+  await trigger.press('Enter')
+  await panel.getByRole('button', { name: 'Done' }).click()
+  await expect(trigger).toBeFocused()
+})
+
+test('the menu widens before the last row appears and closes from its current shape', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 402, height: 874 })
+  await page.goto('/docs/menu')
+  const trigger = page.getByRole('button', { name: 'Sort by Date' })
+  await trigger.focus()
+  await page.clock.install()
+  await page.clock.pauseAt(new Date(Date.now() + 2000))
+  const origin = await trigger.boundingBox()
+  await trigger.press('Enter')
+  const menu = page.locator('.pg-panel-menu')
+  await page.clock.runFor(64)
+  const read = () =>
+    menu.evaluate((el) => {
+      const css = getComputedStyle(el)
+      return {
+        width: el.getBoundingClientRect().width,
+        x: Number(css.getPropertyValue('--pg-width-left')),
+        y: Number(css.getPropertyValue('--pg-height-left')),
+        rows: Array.from(el.querySelectorAll('[role=menu] button'), (b) =>
+          Number(getComputedStyle(b).opacity),
+        ),
+      }
+    })
+  const partial = await read()
+  const growing = await menu.boundingBox()
+  expect(growing.y + growing.height).toBeCloseTo(origin.y + origin.height, 0)
+  expect(partial.x).toBeLessThan(partial.y)
+  expect(partial.rows[0]).toBeGreaterThan(partial.rows[2])
+  await page.keyboard.press('Escape')
+  expect((await read()).width).toBeCloseTo(partial.width, 1)
+  await page.clock.runFor(500)
+  await expect(trigger).toBeFocused()
+  await trigger.press('Enter')
+  await page.clock.runFor(650)
+  expect((await read()).rows).toEqual([1, 1, 1])
 })

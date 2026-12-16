@@ -280,3 +280,4 @@ export function sheetTarget(lift: number, velocity: number, metrics: SheetMetric
   if (lift < -12 && projected <= -threshold) return -1
   return projected >= metrics.travel / 2 ? 1 : 0
 }
+export { contactPose, panelMotion, sampleTrack } from './motion.js'

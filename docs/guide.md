@@ -36,7 +36,7 @@ Choose **Inspect** in the header, then select a highlighted control. Inspect rea
 | Path                  | Contents                                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `/lens`               | Drag a continuous lens across a sharp horizon. Isolate blur, refraction, reflections and foreground controls. |
-| `/components`         | Filterable catalog of 26 live React examples                                                                  |
+| `/components`         | Filterable catalog of 27 live React examples                                                                  |
 | `/docs`               | Installation instructions and local npm archives for both platforms                                           |
 | `/docs/optics`        | Optical settings, defaults and fallbacks                                                                      |
 | `/docs/accessibility` | Motion, contrast, keyboard and screen reader guidance                                                         |
@@ -137,10 +137,37 @@ export function Example() {
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Surfaces   | `GlassScene`, `Glass`, `Card`. Use `radius`, `optics`, `mode` and optional `sampleAt={[x,y]}` on surfaces. The sample is a top-left position in viewport coordinates on web and scene coordinates on native.       |
 | Actions    | `ButtonGroup`, `Button`, `IconButton`. Supply `aria-label` on web and `accessibilityLabel` on native for an icon-only action.                                                                                                     |
-| Input      | `Slider`, `Switch`, `TextField`. The slider and switch accept a label and an `onChange` callback with the next value. The web switch uses `checked`, native uses `value`. Text fields accept platform input props. |
+| Input      | `Checkbox`, `Slider`, `Switch`, `TextField`. The slider and switch accept a label and an `onChange` callback with the next value. The web switch uses `checked`, native uses `value`. Text fields accept platform input props. |
 | Navigation | `SegmentedControl`, `TabBar`, `Dock`. Pass `label`, `value`, `onChange` and `items` with unique string values, labels and optional icons. Selection is controlled.                                                 |
 | Overlays   | `Dialog`, `Sheet`, `Menu`, `Popover`, `Alert`, `ActionSheet`. See [Panels](#panels) for trigger and dismissal options.                                                        |
 | Feedback   | `Badge`, `Progress` with a label and 0–1 value, `Toast` with optional `onDismiss` and duration in ms. Set duration to 0 for manual dismissal.                                                                      |
+
+### Press and release
+
+A button follows a held pointer or finger. A short tap on the web also moves the button.
+A group moves adjacent buttons and keeps each hit area in place.
+On the web, use the arrow keys, Home or End to move between controls.
+In a tab bar, dock or segmented control, the same keys change the selection.
+
+A card with one action accepts `onClick` on the web or `onPress` on native.
+Give the card an accessible name. For a card with separate controls, omit the card action.
+
+### Checkbox
+
+Use [Checkbox](https://prism.osmans.app/docs/checkbox) for a form option.
+The same code works in React and React Native.
+Import `Checkbox` from the Prism package for the platform. Import `useState` from React.
+
+```tsx
+function DownloadOption() {
+  const [offline, setOffline] = useState(false)
+  return <Checkbox label="Keep offline" checked={offline} onChange={setOffline} />
+}
+```
+
+The parent controls the value. The label and box form one target.
+Use `disabled` to prevent changes. Use `accentColor` to set the fill color.
+On the web, press Space to change the value.
 
 ### Button groups
 
@@ -406,7 +433,7 @@ npm run portable
 npm pack --workspace packages/core --workspace packages/react --workspace packages/native
 ```
 
-The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 52 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
+The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 54 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
 
 The libraries emit ESM and declarations under packages/*/dist. The web build goes to apps/web/dist and the optional self-contained HTML to dist/Liquid-Glass.html. The Expo export in apps/mobile/dist contains Hermes bytecode and assets for both platforms. It needs a compatible native runtime. Native compilation, device performance, accessibility and appearance on iOS 26, earlier iOS and Android devices should be checked before release.
 

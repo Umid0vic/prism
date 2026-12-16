@@ -1,6 +1,6 @@
 import { useSharedValue, useDerivedValue, type SharedValue } from 'react-native-reanimated'
 import { prepareLevels } from './pyramid.js'
-import { Lamp, type FaceSignal } from './group.js'
+import { SingleFace, Lamp, type FaceSignal } from './group.js'
 import {
   createContext,
   useCallback,
@@ -14,7 +14,7 @@ import {
 } from 'react'
 import { useReducedMotion, useSolid } from './motion.js'
 export { useReducedMotion } from './motion.js'
-import { Image, Platform, StyleSheet, View, type ViewProps } from 'react-native'
+import { Animated, Image, Platform, StyleSheet, View, type ViewProps } from 'react-native'
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect'
 import { BlurTargetView, BlurView } from 'expo-blur'
 import {
@@ -211,7 +211,11 @@ export function GroupGlass(row: Row) {
 export function Glass(props: GlassProps) {
   return <Surface {...props} />
 }
+export function ToastGlass(props: GlassProps & { arrival: Animated.Value }) {
+  return <Surface {...props} />
+}
 function Surface({
+  arrival,
   row,
   optics: custom,
   radius = 24,
@@ -228,7 +232,7 @@ function Surface({
   tintColor,
   blurTarget,
   ...rest
-}: GlassProps & { row?: Row }) {
+}: GlassProps & { row?: Row; arrival?: Animated.Value }) {
   const inside = useContext(InsideSurface)
   const scene = useContext(Context)
   const nested = inside && mode === 'liquid'
@@ -352,8 +356,9 @@ function Surface({
     origin.current = null
     touch.value = null
   }
+  const Container = arrival ? Animated.View : View
   return (
-    <View
+    <Container
       {...rest}
       collapsable={false}
       ref={ref}
@@ -362,6 +367,13 @@ function Surface({
           borderRadius:
             rendered && shader && box ? Math.min(radius, box.width / 2, box.height / 2) * 0.82 : radius,
           overflow: 'hidden',
+        },
+        arrival && {
+          opacity: arrival,
+          transform: [
+            { translateY: arrival.interpolate({ inputRange: [0, 1], outputRange: [12, 0] }) },
+            { scale: arrival.interpolate({ inputRange: [0, 1], outputRange: [0.96, 1] }) },
+          ],
         },
         style,
       ]}
@@ -419,12 +431,30 @@ function Surface({
         )}
       </View>
       <InsideSurface.Provider value={true}>{children}</InsideSurface.Provider>
-    </View>
+    </Container>
   )
 }
-export function Card(props: GlassProps) {
+export function Card({ onPress, ...props }: GlassProps & { onPress?: () => void }) {
+  const card = (
+    <Glass
+      {...props}
+      accessible={onPress ? false : props.accessible}
+      accessibilityLabel={onPress ? undefined : props.accessibilityLabel}
+      style={[{ boxShadow: '0 10px 24px -8px rgba(4,10,26,0.28)' }, props.style]}
+    />
+  )
+  if (!onPress) return card
   return (
-    <Glass {...props} style={[{ boxShadow: '0 10px 24px -8px rgba(4,10,26,0.28)' }, props.style]} />
+    <SingleFace
+      single="card"
+      face={undefined}
+      accessibilityLabel={props.accessibilityLabel}
+      accessibilityState={props.accessibilityState}
+      disabled={props.accessibilityState?.disabled}
+      onPress={onPress}
+    >
+      {card}
+    </SingleFace>
   )
 }
 

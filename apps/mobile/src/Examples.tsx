@@ -28,6 +28,7 @@ import {
   Slider,
   Stepper,
   Switch,
+  Checkbox,
   TextField,
   Toolbar,
 } from '@prism-glass/native'
@@ -39,6 +40,7 @@ export function Controls({ notify }: Notify) {
   const [name, setName] = useState('')
   const [period, choose] = useState('Day')
   const [count, setCount] = useState(1)
+  const [urgent, prioritize] = useState(false)
   const [alert, toggle] = useState(true)
   const [volume, adjust] = useState(65)
   return (
@@ -68,6 +70,7 @@ export function Controls({ notify }: Notify) {
         </View>
         <Slider label="Volume" value={volume} disabled={!alert} onChange={adjust} />
       </View>
+      <Checkbox label="High priority" checked={urgent} onChange={prioritize} />
       <Button
         variant="prominent"
         disabled={!name.trim()}
@@ -77,7 +80,8 @@ export function Controls({ notify }: Notify) {
               ' · Every ' +
               (count === 1 ? '' : count + ' ') +
               period.toLowerCase() +
-              (count === 1 ? '' : 's'),
+              (count === 1 ? '' : 's') +
+              (urgent ? ' · High priority' : ''),
           )
         }
       >

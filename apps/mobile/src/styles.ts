@@ -27,5 +27,10 @@ export const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toast: { position: 'absolute', bottom: 94, alignSelf: 'center', maxWidth: '90%' },
+  toast: {
+    position: 'absolute',
+    bottom: 16,
+    alignSelf: 'center',
+    maxWidth: '90%',
+  },
 })

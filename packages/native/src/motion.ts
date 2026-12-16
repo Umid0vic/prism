@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react'
+import { useRef, useEffect, useSyncExternalStore } from 'react'
 import { AccessibilityInfo, Platform, Animated, useAnimatedValue } from 'react-native'
 
 // Share each OS subscription across all surfaces and controls.
@@ -48,8 +48,13 @@ export const useSolid = preference('reduceTransparencyChanged', () =>
 
 export function useSpring(target: number, snap = false, reducedValue = target) {
   const reduced = useReducedMotion()
-  const position = useAnimatedValue(target)
+  const position = useAnimatedValue(reduced ? reducedValue : target)
+  const initial = useRef(true)
   useEffect(() => {
+    if (initial.current) {
+      initial.current = false
+      return
+    }
     if (snap || reduced) {
       position.setValue(reduced ? reducedValue : target)
       return

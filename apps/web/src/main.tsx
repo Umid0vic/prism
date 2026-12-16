@@ -168,7 +168,7 @@ function Header({ path, dark, toggle }: { path: string; dark: boolean; toggle: (
       <div className="brand-lockup">
         <Brand />
         <a className="version" href={href('/docs')}>
-          v{version.slice(0, 3)}
+          v{version.split('.').slice(0, 2).join('.')}
         </a>
       </div>
       <NavigationRail>{links}</NavigationRail>

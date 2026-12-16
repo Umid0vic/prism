@@ -359,7 +359,7 @@ function Contents({
   const landscape = width > height && height < 500
   const header = headerHeight(form, width, height)
   const solid = useSolid()
-  const gap = form && landscape ? 20 : form ? 30 : 34
+  const gap = form && landscape ? 20 : 30
   // Fade in before the first row reaches the controls. The same offset
   // decides whether a downward gesture belongs to the list.
   const edge = useAnimatedStyle(() => ({

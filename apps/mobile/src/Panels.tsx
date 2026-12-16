@@ -182,7 +182,7 @@ function PhotoRows({
   const light = useColorScheme() === 'light'
   const ink = { color: light ? '#111' : 'white', fontSize: 17 }
   const row = {
-    minHeight: 54,
+    minHeight: pick ? 52 : 54,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderColor: light ? '#0003' : '#fff3',
     justifyContent: 'center' as const,
@@ -199,7 +199,12 @@ function PhotoRows({
         accessibilityLabel="Photo title"
         placeholder="Photo title"
         value={title}
-        style={{ ...ink, backgroundColor: 'transparent', paddingHorizontal: 0, minHeight: 54 }}
+        style={{
+          ...ink,
+          backgroundColor: 'transparent',
+          paddingHorizontal: 0,
+          minHeight: pick ? 52 : 54,
+        }}
         onChangeText={rename}
         returnKeyType="done"
       />

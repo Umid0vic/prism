@@ -24,7 +24,13 @@ import Animated, {
   withSpring,
   type SharedValue,
 } from 'react-native-reanimated'
-import { buttonResponse, groupInset, type GlassFace, type ButtonContact } from '@prism-glass/core'
+import {
+  contactPose,
+  buttonResponse,
+  groupInset,
+  type GlassFace,
+  type ButtonContact,
+} from '@prism-glass/core'
 import { useReducedMotion } from './motion.js'
 
 type Point = { x: number; y: number; contact: number }
@@ -77,7 +83,15 @@ export function Group({
   )
 }
 
+export function SingleFace(props: Omit<React.ComponentProps<typeof ButtonFace>, 'group'>) {
+  const touch = useSharedValue<Contact | null>(null)
+  const owner = useRef<string | null>(null)
+  const group = useMemo(() => ({ touch, owner }), [touch])
+  return <ButtonFace {...props} group={group} />
+}
+
 export function ButtonFace({
+  single,
   group,
   face,
   children,
@@ -90,6 +104,7 @@ export function ButtonFace({
   ...props
 }: PressableProps & {
   group: GroupState
+  single?: 'card' | 'button'
   face: ViewProps['style']
   children: ReactNode
   ref?: React.Ref<View>
@@ -133,7 +148,12 @@ export function ButtonFace({
     if (inactive) release()
     return () => release()
   }, [inactive, group])
-  const response = useDerivedValue(() => buttonResponse(cell.value, inactive ? null : touch.value))
+  const response = useDerivedValue(() => {
+    const p = inactive ? null : touch.value
+    return single && p
+      ? contactPose(cell.value.width, p.dx, p.dy, true, single === 'card')
+      : buttonResponse(cell.value, p)
+  })
   const position = useDerivedValue(() => {
     const { x, y, sx, sy, light } = response.value
     return reduced
@@ -162,7 +182,7 @@ export function ButtonFace({
       ? null
       : { x: p.x - cell.value.x, y: p.y - cell.value.y, contact: response.value.light }
   })
-  const glow = useAnimatedStyle(() => ({ opacity: response.value.light * 0.13 }))
+  const glow = useAnimatedStyle(() => ({ opacity: (position.value[4] ?? 0) * 0.13 }))
   return (
     <Pressable
       {...props}
@@ -193,7 +213,7 @@ export function ButtonFace({
         <Lamp.Provider value={light}>
           <Grouped.Provider value={null}>{children}</Grouped.Provider>
         </Lamp.Provider>
-        {!group.register && (
+        {!single && !group.register && (
           <Animated.View
             style={[StyleSheet.absoluteFill, { borderRadius: 32, backgroundColor: 'white' }, glow]}
           />

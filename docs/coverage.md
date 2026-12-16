@@ -1,3 +1,63 @@
+# Prism 1.12 interaction review
+
+The review covers the 26 components in 1.11 and the new Checkbox.
+The comparison uses [the liquid-glass source](https://github.com/bilalgursen/liquid-glass/tree/eb79ea775ff7f099145a2731c4468dc756337fbf) and the local SwiftUI app.
+Prism uses its own motion code. The comparison covers behavior and geometry. It does not establish an exact match.
+
+## Component decisions
+
+| Prism components | Reference or design question | Result in 1.12 |
+| --- | --- | --- |
+| Button, IconButton | [Button](https://liquidglass.onemorethink.dev/docs/button) follows the pointer. | Standalone glass buttons move toward the contact. A quick web tap starts a spring even if release precedes the first frame. |
+| ButtonGroup | The reference groups actions in one bar. | Separate targets retain the shared rim. A quick web tap also moves the adjacent faces. Arrow keys move focus. |
+| Card | The reference card can contain independent controls. | Only a card with its own action moves on contact. Enter and Space activate that card on the web. |
+| Menu | [Menu](https://liquidglass.onemorethink.dev/docs/menu) separates position from size. | The panel travels toward its final position. Width increases before height. The rows appear in sequence. |
+| Popover, ActionSheet | The reference expands a popup from its source. | The panel uses the trigger bounds. An action sheet without a trigger retains its bottom position. |
+| Alert, Dialog | [Dialog](https://liquidglass.onemorethink.dev/docs/dialog) grows near the center. | The alert rises 12 points. The standard dialog rises 22 points. Both close faster than they open. Form dialogs keep their own motion. |
+| Sheet | Compare the SwiftUI medium height and list positions. | The gap below the header decreases by four points. Only the photo example uses the new 52 point rows. |
+| TabBar, SegmentedControl, Dock | The reference moves a lens between options. | Keep the drag preview and release behavior. Arrow keys now select an option on the web. Direction follows the text. |
+| Toolbar, NavigationBar, Stepper | Check how adjacent controls react to a press. | Inset buttons give short press feedback. The web toolbar also supports arrow keys. The title stays fixed and the stepper retains its limits. |
+| Switch | The reference thumb follows a drag. | Drag the web thumb and release to commit. The Android thumb follows the finger without a React update per move. The iOS switch remains native. |
+| Slider | The reference thumb stretches along the track. | The Android thumb now grows more along its horizontal axis. Web and iOS retain their current controls. |
+| TextField, SearchField | The reference responds to focus and offers a clear action. | The web focus ring changes gradually. The clear action keeps focus in the search field. |
+| ListRow | Compare label stability during a press. | Action rows compress on contact. Static rows stay still. |
+| Toast | The reference moves the whole message. | The native glass moves with its text. The web entrance preserves the horizontal position of a centered message. |
+| Progress, Badge | Check movement of status information. | Keep the progress transition and the static badge. Short counts need no continuous motion. |
+| Glass, GlassScene | The reference can sample page content. | Prism keeps a common image per scene. Web cards and switch thumbs reuse their canvas size during contact. |
+| Checkbox | The reference includes a separate form choice. | Both libraries expose the same controlled value, label, action, color and disabled state. |
+
+## Menu motion
+
+The Chromium test used a 402 × 874 CSS pixel viewport and the dusk scene.
+An early version exposed 11.4 pixels of the button below the menu at 96 ms.
+The new motion keeps the bottom edge at y = 569.9 pixels in all three samples.
+
+| Test clock | Menu width | Menu height | Canvas width |
+| --- | ---: | ---: | ---: |
+| 64 ms | 199 px | 79 px | 248 px |
+| 96 ms | 229 px | 109 px | 248 px |
+| 512 ms | 248 px | 144 px | 248 px |
+
+The test clock controls the animation. These numbers give no device frame rate.
+The browser test checks the order of the rows, the position of the edge and the width when the menu reverses.
+
+## Simulator measurements
+
+The local SwiftUI and Expo Go captures use the same dusk image in dark mode on the iOS 27 simulator at 402 × 874 points.
+The first six separators in the medium sheet span 566.7 to 826 points in SwiftUI.
+They span 567 to 827 points in Prism. Each position differs by one point or less.
+
+The center of the Photo 5 label is at 853.3 points in Prism and 853 points in SwiftUI.
+The title field retains the mean luma change of 0.17 from 1.11. The method is below.
+
+## Further work
+
+Checkbox is the first addition from this review.
+The reference also includes a separate Select, a dropdown menu, an async action button, Slide to Confirm, Accordion and Date Reel.
+The source also contains a carousel, a counter and a page transition.
+Prism still lacks nested menu commands, a toast queue, swipe dismissal and search results inside the field component.
+A Select can reuse the menu geometry and keyboard controls. A confirmation slider needs a separate accessible action.
+
 # Prism 1.11 reference checks
 
 ## Color and detail through the sheet

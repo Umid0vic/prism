@@ -38,6 +38,7 @@ import {
   Button,
   IconButton,
   Switch,
+  Checkbox,
   Slider,
   SegmentedControl,
   Glass,
@@ -66,20 +67,39 @@ export const showcase = {
   adaptive: true,
 }
 function PhotoDialog() {
+  const quick = useOverlay()
   const overlay = useOverlay()
   const [photo, save] = useState({ title: 'Lake Tahoe', favorite: false })
   const [draft, change] = useState(photo)
   return (
     <>
-      <Button
-        {...overlay.trigger}
-        onClick={() => {
-          change(photo)
-          overlay.trigger.onClick()
-        }}
-      >
-        Open dialog
-      </Button>
+      <div style={{ display: 'grid', gap: 12 }}>
+        <Button {...quick.trigger}>Quick view</Button>
+        <Button
+          {...overlay.trigger}
+          onClick={() => {
+            change(photo)
+            overlay.trigger.onClick()
+          }}
+        >
+          Open dialog
+        </Button>
+      </div>
+      <Dialog {...quick.panel} label="Quick view">
+        <div className="photo-summary">
+          <h2>
+            {photo.title || 'Untitled'}
+            {photo.favorite && <Heart size={20} fill="currentColor" aria-label="Favorite" />}
+          </h2>
+          <img src={backgrounds.dusk} alt="Sunset over the lake" />
+          <div>
+            <p>June 12, 2026 · 4.2 MB</p>
+            <Button variant="prominent" onClick={quick.close}>
+              Done
+            </Button>
+          </div>
+        </div>
+      </Dialog>
       <Dialog
         form
         {...overlay.panel}
@@ -317,6 +337,8 @@ function Control({ id }: { id: Id }) {
           items={['Day', 'Week', 'Month'].map((value) => ({ value, label: value }))}
         />
       )
+    case 'checkbox':
+      return <Checkbox label="Keep offline" checked={active} onChange={toggle} />
     case 'switch':
       return <Switch label="Notifications" checked={!active} onChange={(next) => toggle(!next)} />
     case 'slider':
@@ -329,15 +351,19 @@ function Control({ id }: { id: Id }) {
       )
     case 'card':
       return (
-        <Card className="forecast" material={active ? 'clear' : 'regular'}>
+        <Card
+          className="forecast"
+          aria-label="Clear glass"
+          aria-pressed={active}
+          onClick={() => toggle(!active)}
+          material={active ? 'clear' : 'regular'}
+        >
           <Sun size={33} />
           <div>
             <strong>22°</strong>
             <span>Lake Tahoe</span>
           </div>
-          <IconButton aria-label="Clear glass" aria-pressed={active} onClick={() => toggle(!active)}>
-            <Layers size={19} />
-          </IconButton>
+          <Layers aria-hidden size={21} />
         </Card>
       )
     case 'dock':

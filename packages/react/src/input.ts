@@ -93,3 +93,34 @@ export function onRelease(fn: Sink) {
     dispose()
   }
 }
+
+// Keep existing tab stops. Arrow keys move within the current row only.
+export function rowKeys(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+  const row = event.currentTarget as HTMLElement
+  const target = event.target
+  if (
+    !(target instanceof HTMLButtonElement) ||
+    !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
+  )
+    return
+  const items = Array.from(
+    row.querySelectorAll<HTMLButtonElement>(
+      ':scope > button:enabled,:scope > .pg-fold:not([inert]) button:enabled',
+    ),
+  )
+  const index = items.indexOf(target)
+  if (index === -1) return
+  event.preventDefault()
+  const step = (event.key === 'ArrowRight') !== (getComputedStyle(row).direction === 'rtl') ? 1 : -1
+  const next =
+    items[
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? items.length - 1
+          : (index + step + items.length) % items.length
+    ]!
+  next.focus({ preventScroll: true })
+  if (next !== target && row.classList.contains('pg-row')) next.click()
+}

@@ -141,6 +141,10 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
       </${name}>`
       break
     }
+    case 'checkbox':
+      state = 'const [offline, setOffline] = useState(false)'
+      body = '<Checkbox label="Keep offline" checked={offline} onChange={setOffline} />'
+      break
     case 'switch':
       state = 'const [enabled, setEnabled] = useState(true)'
       body = `<Switch label="Notifications" ${native ? 'value' : 'checked'}={enabled} onChange={setEnabled} />`
@@ -155,7 +159,9 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
       )
       break
     case 'card':
-      body = `<Card material="regular" radius={24} style={{ padding: 24 }}>
+      state = 'const [clear, setClear] = useState(false)'
+      body = `<Card ${label}="Clear glass" ${press}={() => setClear(!clear)}
+        material={clear ? 'clear' : 'regular'} radius={24} style={{ padding: 24 }}>
         ${wrap('22° · Lake Tahoe')}
       </Card>`
       break

@@ -1,5 +1,14 @@
+import { PressRow } from './row.js'
 import { ExpandableSheet, SystemForm } from './sheet.js'
-import { useEffect, useRef, useState, type RefObject, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type ReactNode,
+} from 'react'
 import {
   Animated,
   KeyboardAvoidingView,
@@ -14,7 +23,7 @@ import {
   useAnimatedValue,
   useWindowDimensions,
 } from 'react-native'
-import { panelFrame, type Action, type Rect, type PanelKind } from '@prism-glass/core'
+import { panelMotion, panelFrame, type Action, type Rect, type PanelKind } from '@prism-glass/core'
 import { Glass, InsideSurface, useReducedMotion, useInvalidateGlass } from './surface.js'
 
 export function useOverlay(_menu?: 'menu') {
@@ -69,6 +78,7 @@ function Panel({
       live = false
     }
   }, [anchorRef, window.width, window.height])
+  const tracks = panelMotion(kind, !!source, open)
   const ready = height > 0 && source !== undefined
   useEffect(() => {
     if (!ready && open) return
@@ -80,8 +90,8 @@ function Panel({
     }
     const spring = Animated.spring(progress, {
       toValue: Number(open),
-      stiffness: 520,
-      damping: 33,
+      stiffness: tracks.stiffness,
+      damping: tracks.damping,
       mass: 1,
       useNativeDriver: true,
     })
@@ -91,7 +101,7 @@ function Panel({
       else invalidate?.()
     })
     return () => spring.stop()
-  }, [open, progress, ready, reduced, keep, invalidate])
+  }, [open, progress, ready, reduced, keep, invalidate, tracks.stiffness, tracks.damping])
   const sheet = kind === 'sheet' || (kind === 'actions' && !anchorRef)
   const menu = kind === 'menu',
     alert = kind === 'alert'
@@ -109,8 +119,17 @@ function Panel({
     sheet ? 550 : menu ? 248 : alert ? 320 : kind === 'actions' ? 240 : kind === 'popover' ? 290 : 360,
   )
   const frame = panelFrame(kind, view, { width, height }, source ?? undefined)
-  const mix = (from: number, to: number) =>
-    progress.interpolate({ inputRange: [0, 1], outputRange: [from, to] })
+  if (tracks.centered) {
+    frame.dx = 0
+    frame.dy = alert ? 12 : 22
+    frame.sx = frame.sy = alert ? 0.9 : 0.93
+  }
+  const mix = (from: number, to: number, path = tracks.travelY) =>
+    progress.interpolate({
+      inputRange: tracks.input,
+      outputRange: path.map((t) => from + (to - from) * t),
+      extrapolate: 'clamp',
+    })
   function rebound() {
     Animated.spring(pull, { toValue: 0, stiffness: 420, damping: 32, useNativeDriver: true }).start()
   }
@@ -128,8 +147,8 @@ function Panel({
       onPanResponderTerminate: rebound,
     })
   const reveal = progress.interpolate({
-    inputRange: [0, 0.26, 0.88, 1],
-    outputRange: [0, 0, 1, 1],
+    inputRange: tracks.input,
+    outputRange: tracks.reveal,
     extrapolate: 'clamp',
   })
   return (
@@ -169,15 +188,15 @@ function Panel({
               borderRadius: sheet ? 36 : alert ? 32 : 28,
               boxShadow: '0 12px 36px #03102242',
               opacity: progress.interpolate({
-                inputRange: [0, 0.25, 1],
+                inputRange: [0, tracks.centered ? 0.71 : 0.25, 1],
                 outputRange: [0, 1, 1],
                 extrapolate: 'clamp',
               }),
               transform: [
-                { translateX: mix(frame.dx, 0) },
+                { translateX: mix(frame.dx, 0, tracks.travelX) },
                 { translateY: Animated.add(mix(frame.dy, 0), pull) },
-                { scaleX: mix(frame.sx, 1) },
-                { scaleY: mix(frame.sy, 1) },
+                { scaleX: mix(frame.sx, 1, tracks.width) },
+                { scaleY: mix(frame.sy, 1, tracks.height) },
               ],
             }}
           >
@@ -201,7 +220,19 @@ function Panel({
                 radius={sheet ? 36 : alert ? 32 : 28}
                 style={{ maxHeight: limit, padding: menu ? 6 : compact ? 16 : 20 }}
               >
-                <Animated.View style={{ flexShrink: 1, gap: menu ? 0 : 12, opacity: reveal }}>
+                <Animated.View
+                  style={{
+                    flexShrink: 1,
+                    gap: menu ? 0 : 12,
+                    opacity: reveal,
+                    transform: tracks.popup
+                      ? [
+                          { scaleX: mix(1.11, 1, tracks.reveal) },
+                          { scaleY: mix(1.36, 1, tracks.reveal) },
+                        ]
+                      : undefined,
+                  }}
+                >
                   {handle && (
                     <View
                       {...handle.panHandlers}
@@ -246,7 +277,7 @@ function Panel({
                     contentContainerStyle={{ gap: menu ? 0 : 12 }}
                     style={{ flexGrow: 0 }}
                   >
-                    {children}
+                    <Arrival.Provider value={tracks.popup ? reveal : null}>{children}</Arrival.Provider>
                   </ScrollView>
                 </Animated.View>
               </Glass>
@@ -275,6 +306,37 @@ export function Dialog(props: DialogProps) {
 export function Popover(props: OverlayProps) {
   return <Overlay {...props} kind="popover" />
 }
+const Arrival = createContext<Animated.AnimatedInterpolation<number> | null>(null)
+function Command({
+  index,
+  children,
+  pair = false,
+}: {
+  index: number
+  children: ReactNode
+  pair?: boolean
+}) {
+  const reveal = useContext(Arrival)
+  const lag = Math.min(3, index) * 0.16
+  const phase = reveal?.interpolate({
+    inputRange: [lag / 1.5, (1 + lag) / 1.5],
+    outputRange: [0, 1],
+    extrapolate: 'clamp',
+  })
+  return (
+    <Animated.View
+      style={[
+        pair && { flexBasis: 108, flexGrow: 1 },
+        phase && {
+          opacity: phase,
+          transform: [{ translateY: phase.interpolate({ inputRange: [0, 1], outputRange: [7, 0] }) }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  )
+}
 type Commands = Omit<OverlayProps, 'children'> & { actions: readonly Action[]; cancelLabel?: string }
 
 export function Menu({
@@ -287,9 +349,9 @@ export function Menu({
   return (
     <Overlay {...props} kind="menu">
       {actions.map((a, i) => (
-        <View key={a.label}>
+        <Command key={a.label} index={i}>
           {a.destructive && i > 0 && <View style={s.line} />}
-          <Pressable
+          <PressRow
             accessibilityRole="menuitem"
             accessibilityLabel={a.label}
             accessibilityState={{ checked: a.checked, disabled: a.disabled }}
@@ -311,8 +373,8 @@ export function Menu({
             <Text style={[s.action, { flex: 1 }, a.destructive && { color: '#ff948c' }]}>
               {a.label}
             </Text>
-          </Pressable>
-        </View>
+          </PressRow>
+        </Command>
       ))}
     </Overlay>
   )
@@ -339,38 +401,38 @@ function Choices({
             ? actions
             : [...actions, cancel]
         ).map((a: Action, i) => (
-          <Pressable
-            key={i}
-            accessibilityRole="button"
-            disabled={a.disabled}
-            accessibilityState={{ disabled: a.disabled }}
-            onPress={() => {
-              if (a !== cancel) props.onClose()
-              a.onPress()
-            }}
-            style={({ pressed }) => [
-              s.choice,
-              pair && { flexBasis: 108, flexGrow: 1 },
-              {
-                opacity: a.disabled ? 0.45 : pressed ? 0.72 : 1,
-                backgroundColor: a.destructive
-                  ? '#ffffff21'
-                  : alert && a !== cancel
-                    ? '#007aff'
-                    : '#ffffff21',
-              },
-            ]}
-          >
-            <Text
-              style={[
-                s.action,
-                { textAlign: 'center', fontWeight: '600' },
-                a.destructive && { color: '#ff948c' },
+          <Command key={i} index={i} pair={pair}>
+            <PressRow
+              accessibilityRole="button"
+              disabled={a.disabled}
+              accessibilityState={{ disabled: a.disabled }}
+              onPress={() => {
+                if (a !== cancel) props.onClose()
+                a.onPress()
+              }}
+              style={({ pressed }) => [
+                s.choice,
+                {
+                  opacity: a.disabled ? 0.45 : pressed ? 0.72 : 1,
+                  backgroundColor: a.destructive
+                    ? '#ffffff21'
+                    : alert && a !== cancel
+                      ? '#007aff'
+                      : '#ffffff21',
+                },
               ]}
             >
-              {a.label}
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  s.action,
+                  { textAlign: 'center', fontWeight: '600' },
+                  a.destructive && { color: '#ff948c' },
+                ]}
+              >
+                {a.label}
+              </Text>
+            </PressRow>
+          </Command>
         ))}
       </View>
     </Overlay>

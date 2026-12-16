@@ -1,5 +1,6 @@
+import { PressRow } from './row.js'
 import { LightForm } from './sheet.js'
-import { Group, Grouped, ButtonFace } from './group.js'
+import { Group, Grouped, SingleFace, ButtonFace } from './group.js'
 import {
   Children,
   isValidElement,
@@ -27,7 +28,14 @@ import { useSpring } from './motion.js'
 import type { Field } from './inputs.js'
 export { Slider, Switch } from './inputs.js'
 import { groupLimit, clamp, range, type RangeOptions, type ButtonVariant } from '@prism-glass/core'
-import { InsideSurface, GroupGlass, useGroupGlass, Glass, type GlassProps } from './surface.js'
+import {
+  InsideSurface,
+  GroupGlass,
+  useGroupGlass,
+  Glass,
+  ToastGlass,
+  type GlassProps,
+} from './surface.js'
 export {
   Glass,
   GlassScene,
@@ -93,8 +101,7 @@ export function Button({
   const toolbar = useContext(ToolPress)
   const bounds = useRef<LayoutRectangle | null>(null)
   const [pressed, press] = useState(false)
-  const lift = variant === 'glass' && !inside
-  const scale = useSpring(pressed ? (lift ? 1.07 : 0.95) : 1, false, 1)
+  const scale = useSpring(pressed ? 0.955 : 1, false, 1)
   const group = useContext(Grouped)
   const face: ViewProps['style'] = [
     s.button,
@@ -130,6 +137,20 @@ export function Button({
       )}
     </>
   )
+  if (!group && !inside && variant !== 'plain') {
+    return (
+      <SingleFace
+        {...props}
+        single="button"
+        face={face}
+        onPressIn={onPressIn}
+        onPressOut={onPressOut}
+        disabled={disabled}
+      >
+        {content}
+      </SingleFace>
+    )
+  }
   if (group)
     return (
       <ButtonFace
@@ -175,6 +196,67 @@ export function Button({
     </Animated.View>
   )
 }
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+  disabled,
+  accentColor = '#007aff',
+}: {
+  label: string
+  checked: boolean
+  onChange: (next: boolean) => void
+  disabled?: boolean
+  accentColor?: string
+}) {
+  const amount = useSpring(Number(checked))
+  const light = useContext(LightForm)
+  return (
+    <Button
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
+      onPress={() => onChange(!checked)}
+      style={{ flexDirection: 'row', gap: 10 }}
+    >
+      <View
+        style={{
+          width: 22,
+          height: 22,
+          borderRadius: 7,
+          backgroundColor: '#18203833',
+          boxShadow: 'inset 0 0 0 1px #ffffffad',
+        }}
+      >
+        <Animated.View
+          style={{
+            ...StyleSheet.absoluteFillObject,
+            alignItems: 'center',
+            justifyContent: 'center',
+            borderRadius: 7,
+            backgroundColor: accentColor,
+            opacity: amount,
+            transform: [{ scale: amount.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] }) }],
+          }}
+        >
+          <View
+            style={{
+              width: 7,
+              height: 13,
+              borderRightWidth: 2.5,
+              borderBottomWidth: 2.5,
+              borderColor: 'white',
+              transform: [{ translateY: -1 }, { rotate: '45deg' }],
+            }}
+          />
+        </Animated.View>
+      </View>
+      <Text style={[s.text, { flexShrink: 1 }, light && { color: '#111' }]}>{label}</Text>
+    </Button>
+  )
+}
+
 export function IconButton(props: ButtonProps & { accessibilityLabel: string }) {
   return (
     <Button
@@ -389,7 +471,7 @@ export function ListRow({
     </>
   )
   return onPress ? (
-    <Pressable
+    <PressRow
       accessibilityRole="button"
       accessibilityLabel={[title, subtitle].filter(Boolean).join(', ')}
       disabled={disabled}
@@ -402,7 +484,7 @@ export function ListRow({
       ]}
     >
       {content}
-    </Pressable>
+    </PressRow>
   ) : (
     <View style={[s.list, light && { borderColor: '#0002' }]}>{content}</View>
   )
@@ -565,22 +647,16 @@ export function Toast({
   const opacity = useSpring(visible ? 1 : 0, false, 1)
   useEffect(() => show(true), [])
   return (
-    <Glass
+    <ToastGlass
+      arrival={opacity}
       accessible
       accessibilityLiveRegion="polite"
       radius={28}
       style={[{ paddingHorizontal: 22, paddingVertical: 14 }, style]}
       {...rest}
     >
-      <Animated.View
-        style={{
-          opacity,
-          transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [5, 0] }) }],
-        }}
-      >
-        {typeof children === 'string' ? <Text style={s.text}>{children}</Text> : children}
-      </Animated.View>
-    </Glass>
+      {typeof children === 'string' ? <Text style={s.text}>{children}</Text> : children}
+    </ToastGlass>
   )
 }
 export * from './overlay.js'
