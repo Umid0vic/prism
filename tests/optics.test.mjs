@@ -1,0 +1,195 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import CanvasKitInit from 'canvaskit-wasm'
+import { cover, defaults, optics, sksl, spring, uniforms } from '@prism-glass/core'
+
+test('cover crops the long edge and preserves aspect ratio', () => {
+  assert.deepEqual(cover({ width: 200, height: 100 }, { width: 100, height: 100 }), {
+    x: -50,
+    y: 0,
+    width: 200,
+    height: 100,
+  })
+  assert.deepEqual(cover({ width: 100, height: 200 }, { width: 200, height: 100 }), {
+    x: 0,
+    y: -150,
+    width: 200,
+    height: 400,
+  })
+})
+test('invalid optical inputs do not reach the GPU', () => {
+  assert.deepEqual(optics({ refraction: 1.9, blur: 99, dispersion: -5, specular: NaN }), {
+    depth: defaults.depth,
+    magnification: defaults.magnification,
+    refraction: 1,
+    dispersion: 0,
+    blur: 32,
+    specular: 0,
+    adaptive: true,
+  })
+  assert.deepEqual(optics(), defaults)
+  const u = uniforms(
+    { width: 90, height: 30, x: 10, y: 15 },
+    { x: -5, y: 0, width: 200, height: 200 },
+    200,
+    defaults,
+    [0, 0],
+  )
+  assert.equal(u.corner, 15)
+  assert.deepEqual(u.origin, [15, 15])
+})
+test('spring overshoots, settles and tolerates a stalled frame', () => {
+  for (const rate of [30, 60, 120]) {
+    let s = { position: 0, velocity: 0 },
+      max = 0
+    for (let i = 0; i < rate * 2; i++) {
+      s = spring(s, 1, i === 3 ? 1 : 1 / rate)
+      max = Math.max(max, s.position)
+    }
+    assert.deepEqual(s, { position: 1, velocity: 0 })
+    assert.ok(max > 1 && max < 1.15)
+  }
+})
+
+test('Skia rasterizes curved rays, split channels, light falloff and adaptive contrast', async () => {
+  const k = await CanvasKitInit()
+  const effect = k.RuntimeEffect.Make(sksl, (msg) => assert.fail(msg))
+  const width = 160,
+    height = 96
+  const info = {
+    width,
+    height,
+    colorType: k.ColorType.RGBA_8888,
+    alphaType: k.AlphaType.Opaque,
+    colorSpace: k.ColorSpace.SRGB,
+  }
+  const bytes = new Uint8Array(width * height * 4)
+  for (let i = 0; i < width * height; i++) {
+    bytes.fill((i % width) % 12 < 6 ? 235 : 21, i * 4, i * 4 + 3)
+    bytes[i * 4 + 3] = 255
+  }
+  const img = k.MakeImage(info, bytes, width * 4)
+  const child = img.makeShaderOptions(
+    k.TileMode.Clamp,
+    k.TileMode.Clamp,
+    k.FilterMode.Linear,
+    k.MipmapMode.None,
+  )
+  const surface = k.MakeSurface(width, height),
+    paint = new k.Paint()
+  const box = { x: 0, y: 0, width, height }
+  function draw(config, light = [4, 5]) {
+    const u = uniforms(
+      box,
+      box,
+      30,
+      optics({ blur: 0, adaptive: false, specular: 0, dispersion: 0, refraction: 0, ...config }),
+      light,
+    )
+    const shader = effect.makeShaderWithChildren(Object.values(u).flat(), [child])
+    paint.setShader(shader)
+    surface.getCanvas().drawPaint(paint)
+    surface.flush()
+    const pixels = surface.getCanvas().readPixels(0, 0, info)
+    shader.delete()
+    return (x, y, c = 0) => pixels[(x + y * width) * 4 + c]
+  }
+  const base = draw({}),
+    bent = draw({ refraction: 1 }),
+    split = draw({ dispersion: 1 }),
+    dim = draw({ adaptive: true })
+  const top = draw({ specular: 1 }),
+    bottom = draw({ specular: 1 }, [159, 95])
+  const xs = Array.from({ length: 20 }, (_, i) => i)
+  assert.ok(xs.some((x) => Math.abs(base(x, 45) - bent(x, 45)) > 100))
+  assert.equal(base(80, 48), bent(80, 48))
+  assert.ok(xs.some((x) => Math.abs(split(x, 45) - split(x, 45, 2)) > 100))
+  assert.ok(dim(73, 48) < base(73, 48) - 50)
+  assert.ok(top(7, 22) > bottom(7, 22) + 5)
+  const blurred = draw({ blur: 10 })
+  assert.ok(blurred(80, 48) > base(80, 48) + 30)
+  for (const obj of [paint, surface, child, img, effect]) obj.delete()
+})
+test('view rotation and optical strength stay independent', () => {
+  const box = { width: 200, height: 200, x: 100, y: 100 }
+  const params = uniforms(box, box, 45, optics({ depth: 3, magnification: -1 }), [10, 20], Math.PI / 2)
+  assert.ok(Math.abs(params.axis[0]) < 1e-8)
+  assert.equal(params.axis[1], 1)
+  assert.equal(params.depth, 1)
+  assert.equal(params.zoom, 0)
+})
+
+test('Skia preserves a sharp horizon, folds it inside both ends and masks the contour', async () => {
+  const k = await CanvasKitInit()
+  const effect = k.RuntimeEffect.Make(sksl, (msg) => assert.fail(msg))
+  const width = 340,
+    height = 200,
+    horizon = 106
+  const info = {
+    width,
+    height,
+    colorType: k.ColorType.RGBA_8888,
+    alphaType: k.AlphaType.Premul,
+    colorSpace: k.ColorSpace.SRGB,
+  }
+  const bytes = new Uint8Array(width * height * 4)
+  for (let i = 0; i < width * height; i++) {
+    bytes.fill(i < width * horizon ? 196 : 40, i * 4, i * 4 + 3)
+    bytes[i * 4 + 3] = 255
+  }
+  const image = k.MakeImage(info, bytes, width * 4)
+  const child = image.makeShaderOptions(
+    k.TileMode.Clamp,
+    k.TileMode.Clamp,
+    k.FilterMode.Linear,
+    k.MipmapMode.None,
+  )
+  const surface = k.MakeSurface(width, height),
+    paint = new k.Paint()
+  const box = { width, height, x: 0, y: 0 }
+  const draw = (refraction, contact = 0) => {
+    const u = uniforms(
+      box,
+      box,
+      100,
+      optics({
+        refraction,
+        depth: 0.88,
+        adaptive: false,
+        specular: 0,
+        dispersion: 0,
+        blur: 0,
+        magnification: 0,
+      }),
+      [80, 70],
+      0,
+      contact,
+    )
+    const shader = effect.makeShaderWithChildren(Object.values(u).flat(), [child])
+    paint.setShader(shader)
+    surface.getCanvas().clear(k.TRANSPARENT)
+    surface.getCanvas().drawPaint(paint)
+    surface.flush()
+    const result = surface.getCanvas().readPixels(0, 0, info)
+    shader.delete()
+    return (x, y, c = 0) => result[(y * width + x) * 4 + c]
+  }
+  const flat = draw(0),
+    lens = draw(0.92),
+    held = draw(0.92, 1)
+  assert.equal(lens(2, 2, 3), 0)
+  assert.equal(lens(170, 100, 3), 255)
+  for (const x of [6, 333]) {
+    assert.ok(flat(x, 110) < 50)
+    assert.ok(lens(x, 110) > 145, 'sky bends below the horizon')
+    assert.ok(lens(x, 110, 3) === 255)
+  }
+  assert.ok(lens(170, 105) > 180 && lens(170, 106) < 55)
+  assert.ok(lens(170, 0) < 80 && lens(170, 199) > 140, 'opposing rims sample across the axis')
+  assert.ok(
+    Array.from({ length: 32 }, (_, i) => Math.abs(lens(i, 114) - held(i, 114))).some(
+      (delta) => delta > 60,
+    ),
+  )
+  for (const obj of [paint, surface, child, image, effect]) obj.delete()
+})

@@ -1,0 +1,608 @@
+'use client'
+import {
+  Fragment,
+  useLayoutEffect,
+  createContext,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useMemo,
+  type CSSProperties,
+  type ComponentProps,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { defaults, optics, type Optics, spring, clamp } from '@prism-glass/core'
+import { SceneRenderer } from './renderer.js'
+export { defaults, type Optics } from '@prism-glass/core'
+
+export type GlassOptions = {
+  optics?: Partial<Optics>
+  radius?: number
+  mode?: 'liquid' | 'blur' | 'solid'
+}
+type Div = ComponentProps<'div'>
+export type SurfaceProps = Div & GlassOptions & { sampleAt?: [number, number]; tilt?: number }
+const Context = createContext<{ scene?: SceneRenderer; settings: Optics; inside?: boolean }>({
+  settings: optics(),
+})
+
+export function GlassScene({
+  src,
+  local = false,
+  optics: config,
+  style,
+  children,
+  ...rest
+}: Div & { src: string; optics?: Partial<Optics>; local?: boolean }) {
+  const image = useRef<HTMLImageElement>(null)
+  const [blocked, setBlocked] = useState<string>()
+  const [scene] = useState(() => new SceneRenderer())
+  const cors = blocked !== src
+  useEffect(() => (cors ? scene.connect(image.current!, local) : undefined), [scene, src, cors, local])
+  return (
+    <Context.Provider value={{ scene, settings: optics(config) }}>
+      <div {...rest} style={{ isolation: 'isolate', position: 'relative', ...style }}>
+        <img
+          key={src + cors}
+          ref={image}
+          alt=""
+          draggable={false}
+          crossOrigin={cors ? 'anonymous' : undefined}
+          onError={() => setBlocked(src)}
+          src={src}
+          className="pg-scene"
+          loading={local ? 'lazy' : 'eager'}
+          style={local ? { position: 'absolute' } : undefined}
+        />
+        {children}
+      </div>
+    </Context.Provider>
+  )
+}
+export function useInvalidateGlass() {
+  return useContext(Context).scene?.invalidate
+}
+
+// Chromium supports local SVG filters in backdrop-filter. Encode the two
+// components of the inward ray in R and G around the neutral value of .5.
+function DomLens({ radius, config }: { radius: number; config: Optics }) {
+  const id = 'pg' + useId().replace(/[^a-zA-Z0-9]/g, '')
+  const ref = useRef<SVGSVGElement>(null)
+  const [map, setMap] = useState({ src: '', scale: 0 })
+  useEffect(() => {
+    const parent = ref.current?.parentElement
+    if (!parent) return
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const move = (e: PointerEvent) => {
+      if (media.matches) return
+      const box = parent.getBoundingClientRect()
+      parent.style.setProperty('--pg-x', e.clientX - box.x + 'px')
+      parent.style.setProperty('--pg-y', e.clientY - box.y + 'px')
+    }
+    window.addEventListener('pointermove', move, { passive: true })
+    if (!('chrome' in window) || typeof ResizeObserver === 'undefined')
+      return () => window.removeEventListener('pointermove', move)
+    const resize = new ResizeObserver(([entry]) => {
+      if (!entry) return
+      const w = parent.clientWidth,
+        h = parent.clientHeight
+      if (!w || !h) return
+      const c = document.createElement('canvas'),
+        s = Math.min(1, 768 / Math.max(w, h))
+      c.width = Math.ceil(w * s)
+      c.height = Math.ceil(h * s)
+      const ctx = c.getContext('2d')
+      if (!ctx) return
+      const pixels = ctx.createImageData(c.width, c.height)
+      // SVG has an 8-bit displacement field and a circular CSS clip.
+      // Use the shared meniscus profile and a conservative encoding range.
+      const size = Math.min(w, h) * 0.5
+      const r = clamp(radius, size)
+      const depth = config.depth ?? defaults.depth
+      const zoom = config.magnification ?? defaults.magnification
+      const thickness = Math.min(256, r * 0.44 + size * 0.56)
+      const band = Math.max(0.01, Math.min(176, r * (0.37 + 0.63 * depth)))
+      const travel = thickness * (1.08 + 0.6 * depth)
+      const range = Math.max(1, 1.3 * travel + (0.5 * Math.max(w, h) * zoom) / (1 + zoom))
+      const encode = (d: number) => 128 - (127 * d) / range
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const x = (((i / 4) % c.width) + 0.5) / s - w / 2,
+          y = (Math.floor(i / 4 / c.width) + 0.5) / s - h / 2
+        const a = Math.abs(x) - w / 2 + r,
+          b = Math.abs(y) - h / 2 + r
+        const len = Math.hypot(Math.max(a, 0), Math.max(b, 0))
+        const d = r - len - Math.min(0, Math.max(a, b))
+        const shoulder = clamp(1 - d / band)
+        const t = Math.min(0.99999, shoulder * shoulder * (0.24 + 0.76 * shoulder))
+        const ci = Math.sqrt(1 - t * t),
+          ct = Math.sqrt(1.49 * 1.49 - t * t)
+        const shift = (travel * t * (ct - ci)) / (ci * ct + t * t)
+        const nx = Math.sign(x) * (len ? Math.max(a, 0) / len : Number(a > b))
+        const ny = Math.sign(y) * (len ? Math.max(b, 0) / len : Number(b >= a))
+        const dx = 0.16 * nx + ((2 * x) / w) * (0.86 + 0.25 * ny * ny)
+        const dy = 0.16 * ny + ((2 * y) / h) * (0.86 + 0.25 * nx * nx)
+        pixels.data[i] = encode(shift * dx + (x * zoom) / (1 + zoom))
+        pixels.data[i + 1] = encode(shift * dy + (y * zoom) / (1 + zoom))
+        pixels.data[i + 3] = 255
+      }
+      ctx.putImageData(pixels, 0, 0)
+      setMap({ src: c.toDataURL(), scale: range * 2 })
+    })
+    resize.observe(parent)
+    return () => {
+      resize.disconnect()
+      window.removeEventListener('pointermove', move)
+    }
+  }, [radius, config.depth, config.magnification])
+  const distance = map.scale * config.refraction
+  const spread = config.dispersion * 9
+  return (
+    <>
+      <svg width="0" height="0" aria-hidden ref={ref} style={{ position: 'absolute' }}>
+        {map.src && (
+          <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            <feImage
+              href={map.src}
+              width="100%"
+              height="100%"
+              preserveAspectRatio="none"
+              result="vector"
+            />
+            {[distance + spread, distance, distance - spread].map((scale, i) => (
+              <Fragment key={i}>
+                <feDisplacementMap
+                  in="SourceGraphic"
+                  in2="vector"
+                  xChannelSelector="R"
+                  yChannelSelector="G"
+                  scale={scale}
+                />
+                <feColorMatrix
+                  result={'band' + i}
+                  values={Array.from({ length: 20 }, (_, j) => (j === i * 6 || j === 18 ? 1 : 0)).join(
+                    ' ',
+                  )}
+                />
+              </Fragment>
+            ))}
+            <feBlend in="band0" in2="band1" mode="screen" result="rg" />
+            <feBlend in="rg" in2="band2" mode="screen" />
+          </filter>
+        )}
+      </svg>
+      {map.src && (
+        <span
+          className="pg-dom"
+          aria-hidden
+          style={{ backdropFilter: `url(#${id}) blur(${config.blur * 0.5}px)` }}
+        />
+      )}
+    </>
+  )
+}
+
+function useLens(
+  radius: number,
+  mode: GlassOptions['mode'],
+  config?: Partial<Optics>,
+  sampleAt?: [number, number],
+) {
+  const { scene, settings, inside } = useContext(Context)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const o = optics({ ...settings, ...config })
+  const liquid = mode === 'liquid' && !inside
+  useEffect(() => {
+    if (!liquid || !scene || !canvas.current) return
+    return scene.add({ canvas: canvas.current, radius, settings: o, fixedSample: sampleAt })
+  }, [
+    liquid,
+    scene,
+    radius,
+    o.blur,
+    o.refraction,
+    o.depth,
+    o.magnification,
+    o.dispersion,
+    o.specular,
+    o.adaptive,
+    sampleAt?.[0],
+    sampleAt?.[1],
+  ])
+  const vars = { '--pg-blur': o.blur + 'px', '--pg-light': o.specular } as CSSProperties
+  return {
+    scene,
+    o,
+    inside,
+    vars,
+    layer:
+      liquid && (scene ? <canvas aria-hidden ref={canvas} /> : <DomLens radius={radius} config={o} />),
+  }
+}
+export function Glass({
+  radius = 24,
+  mode = 'liquid',
+  optics: config,
+  style,
+  children,
+  className = '',
+  sampleAt,
+  tilt = 0,
+  ...rest
+}: SurfaceProps) {
+  const { scene, o, vars, layer } = useLens(radius, mode, config, sampleAt)
+  useLayoutEffect(() => scene?.invalidate(), [scene, tilt])
+  return (
+    <div
+      {...rest}
+      className={'pg ' + className}
+      data-mode={mode}
+      data-tilt={tilt}
+      style={{ borderRadius: radius, rotate: tilt ? tilt + 'deg' : undefined, ...vars, ...style }}
+    >
+      {layer}
+      <Context.Provider value={{ scene, settings: o, inside: true }}>{children}</Context.Provider>
+    </div>
+  )
+}
+export function Card(props: SurfaceProps) {
+  return <Glass {...props} />
+}
+function usePress() {
+  const invalidate = useInvalidateGlass()
+  const [state] = useState(() => ({ frame: 0, position: 1, velocity: 0 }))
+  useEffect(() => () => cancelAnimationFrame(state.frame), [state])
+  return (node: HTMLElement, target: number) => {
+    cancelAnimationFrame(state.frame)
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      node.style.scale = ''
+      return
+    }
+    let last = performance.now()
+    const step = (time: number) => {
+      Object.assign(state, spring(state, target, (time - last) / 1000))
+      last = time
+      node.style.scale = String(state.position)
+      invalidate?.()
+      if (state.position !== target) state.frame = requestAnimationFrame(step)
+    }
+    state.frame = requestAnimationFrame(step)
+  }
+}
+export type ButtonProps = ComponentProps<'button'> & GlassOptions
+export function Button({
+  className = '',
+  children,
+  mode = 'liquid',
+  optics: config,
+  radius = 999,
+  style,
+  ...props
+}: ButtonProps) {
+  const { inside, vars, layer } = useLens(radius, mode, config)
+  const press = usePress()
+  return (
+    <button
+      type="button"
+      className={'pg-btn ' + className}
+      style={inside ? style : { borderRadius: radius, ...style }}
+      {...props}
+      onKeyDown={(e) => {
+        if (!e.repeat && (e.key === ' ' || e.key === 'Enter')) press(e.currentTarget, 0.94)
+        props.onKeyDown?.(e)
+      }}
+      onKeyUp={(e) => {
+        if (e.key === ' ' || e.key === 'Enter') press(e.currentTarget, 1)
+        props.onKeyUp?.(e)
+      }}
+      onBlur={(e) => {
+        press(e.currentTarget, 1)
+        props.onBlur?.(e)
+      }}
+      onPointerDown={(e) => {
+        press(e.currentTarget, 0.93)
+        props.onPointerDown?.(e)
+      }}
+      onPointerUp={(e) => {
+        press(e.currentTarget, 1)
+        props.onPointerUp?.(e)
+      }}
+      onPointerCancel={(e) => {
+        press(e.currentTarget, 1)
+        props.onPointerCancel?.(e)
+      }}
+      onPointerLeave={(e) => {
+        press(e.currentTarget, 1)
+        props.onPointerLeave?.(e)
+      }}
+    >
+      {!inside && (
+        <span className="pg pg-button-surface" aria-hidden data-mode={mode} style={vars}>
+          {layer}
+        </span>
+      )}
+      {children}
+    </button>
+  )
+}
+export function IconButton(props: ComponentProps<typeof Button> & { 'aria-label': string }) {
+  return <Button {...props} className={'pg-icon ' + (props.className ?? '')} />
+}
+export function TextField(props: ComponentProps<'input'>) {
+  return <input {...props} className={'pg-field ' + (props.className ?? '')} />
+}
+export function Switch({
+  checked,
+  onChange,
+  label,
+  ...rest
+}: Omit<ComponentProps<'button'>, 'onChange' | 'role' | 'aria-checked' | 'onClick'> & {
+  checked: boolean
+  onChange: (next: boolean) => void
+  label: string
+}) {
+  const { layer, scene } = useLens(999, 'liquid')
+  const cap = useRef<HTMLSpanElement>(null)
+  const position = useRef({ position: Number(checked), velocity: 0 })
+  useLayoutEffect(() => {
+    const el = cap.current
+    if (!el) return
+    const target = Number(checked)
+    const snap = matchMedia('(prefers-reduced-motion: reduce)').matches
+    let frame = 0,
+      last = performance.now()
+    const draw = (time: number) => {
+      position.current = snap
+        ? { position: target, velocity: 0 }
+        : spring(position.current, target, (time - last) / 1000, 460, 24)
+      last = time
+      const { position: x, velocity } = position.current
+      el.style.transform = 'translateX(calc(' + x + ' * var(--pg-travel, 17px)))'
+      el.style.scale = String(1 + Math.min(0.2, Math.abs(velocity) * 0.018)) + ' 1'
+      el.style.setProperty('--pg-clear', String(Math.min(0.96, 0.38 + Math.abs(velocity) * 0.08)))
+      scene?.invalidate()
+      if (x !== target) frame = requestAnimationFrame(draw)
+    }
+    draw(last)
+    return () => cancelAnimationFrame(frame)
+  }, [scene, checked])
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      {...rest}
+      className={'pg-switch ' + (rest.className ?? '')}
+      onClick={() => onChange(!checked)}
+    >
+      <span className="pg-cap" aria-hidden ref={cap}>
+        {scene && layer}
+      </span>
+    </button>
+  )
+}
+export function Slider({
+  label,
+  value,
+  min = 0,
+  max = 100,
+  onChange,
+  style,
+  ...rest
+}: Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'min' | 'max' | 'type'> & {
+  label: string
+  value: number
+  min?: number
+  max?: number
+  onChange: (value: number) => void
+}) {
+  return (
+    <input
+      {...rest}
+      aria-label={label}
+      type="range"
+      className={'pg-range ' + (rest.className ?? '')}
+      style={
+        { '--pg-value': clamp((value - min) / (max - min)) * 100 + '%', ...style } as CSSProperties
+      }
+      value={value}
+      min={min}
+      max={max}
+      onChange={(e) => onChange(e.target.valueAsNumber)}
+    />
+  )
+}
+export type Item<T extends string> = { value: T; label: string; icon?: ReactNode; disabled?: boolean }
+export interface Selection<T extends string> {
+  items: readonly Item<T>[]
+  value: T
+  onChange: (v: T) => void
+  label: string
+  className?: string
+}
+// Integrate translation and width separately so the selection can stretch
+// during fast changes without restarting from a stale resting position.
+function useSelection(value: string) {
+  const invalidate = useInvalidateGlass()
+  const ref = useRef<HTMLSpanElement>(null)
+  const physics = useRef<{ x: ReturnType<typeof spring>; width: ReturnType<typeof spring> } | null>(
+    null,
+  )
+  useLayoutEffect(() => {
+    const marker = ref.current
+    const parent = marker?.parentElement
+    const active = parent?.querySelector<HTMLElement>('button[aria-pressed=true]')
+    if (!marker || !parent) return
+    if (!active) {
+      marker.hidden = true
+      return
+    }
+    marker.hidden = false
+    let frame = 0
+    const update = () => {
+      cancelAnimationFrame(frame)
+      const x = active.offsetLeft,
+        width = active.offsetWidth
+      const snap = !physics.current || matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (snap)
+        physics.current = { x: { position: x, velocity: 0 }, width: { position: width, velocity: 0 } }
+      const state = physics.current!
+      let last = performance.now()
+      const draw = (now: number) => {
+        const dt = (now - last) / 1000
+        last = now
+        state.x = spring(state.x, x, dt, 430, 31)
+        state.width = spring(state.width, width, dt, 320, 24)
+        marker.style.width = state.width.position + 'px'
+        marker.style.transform = 'translateX(' + state.x.position + 'px)'
+        invalidate?.()
+        if (state.x.position !== x || state.width.position !== width)
+          frame = requestAnimationFrame(draw)
+      }
+      draw(last)
+    }
+    update()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update)
+    observer?.observe(parent)
+    observer?.observe(active)
+    return () => {
+      observer?.disconnect()
+      cancelAnimationFrame(frame)
+    }
+  }, [value, invalidate])
+  return ref
+}
+function Choices<T extends string>({
+  items,
+  value,
+  onChange,
+  label,
+  className = '',
+  variant,
+}: Selection<T> & { variant: 'segment' | 'dock' | 'tab' }) {
+  const marker = useSelection(value)
+  const { layer, vars } = useLens(999, variant === 'dock' ? 'blur' : 'liquid', {
+    blur: 1.6,
+    magnification: 0.3,
+    depth: 0.86,
+    refraction: 0.84,
+  })
+  return (
+    <Glass
+      role="group"
+      aria-label={label}
+      radius={variant === 'dock' ? 30 : 50}
+      className={`pg-row pg-${variant} ${className}`}
+    >
+      {variant !== 'dock' && (
+        <span ref={marker} className="pg-marker" style={vars} aria-hidden>
+          {layer}
+        </span>
+      )}
+      {items.map((i) => (
+        <Button
+          key={i.value}
+          disabled={i.disabled}
+          aria-pressed={i.value === value}
+          aria-label={i.label}
+          title={i.label}
+          onClick={() => onChange(i.value)}
+        >
+          {i.icon}
+          {variant !== 'dock' || !i.icon ? i.label : null}
+        </Button>
+      ))}
+    </Glass>
+  )
+}
+export function SegmentedControl<T extends string>(props: Selection<T>) {
+  return <Choices {...props} variant="segment" />
+}
+export function TabBar<T extends string>(props: Selection<T>) {
+  return <Choices {...props} variant="tab" />
+}
+export function Dock<T extends string>(props: Selection<T>) {
+  return <Choices {...props} variant="dock" />
+}
+export function Progress({ value, label }: { value: number; label: string }) {
+  return <progress className="pg-progress" aria-label={label} max={1} value={clamp(value)} />
+}
+export function Badge(props: ComponentProps<'span'>) {
+  return <span {...props} className={'pg-badge ' + (props.className ?? '')} />
+}
+export function Toast({
+  children,
+  onDismiss,
+  duration = 3200,
+  ...props
+}: SurfaceProps & { onDismiss?: () => void; duration?: number }) {
+  useEffect(() => {
+    if (!duration || !onDismiss) return
+    const id = setTimeout(onDismiss, duration)
+    return () => clearTimeout(id)
+  }, [duration, onDismiss])
+  return (
+    <Glass role="status" {...props} className={'pg-toast ' + (props.className ?? '')}>
+      {children}
+    </Glass>
+  )
+}
+export interface OverlayProps {
+  open: boolean
+  onClose: () => void
+  label: string
+  children: ReactNode
+  className?: string
+}
+function Overlay({
+  open,
+  onClose,
+  label,
+  children,
+  className = '',
+  sheet,
+}: OverlayProps & { sheet?: boolean }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const context = useContext(Context)
+  useEffect(() => {
+    if (!open) return
+    const el = ref.current!
+    el.showModal()
+    return () => el.close()
+  }, [open])
+  const value = useMemo(() => ({ ...context, inside: false }), [context])
+  if (!open || typeof document === 'undefined') return null
+  return createPortal(
+    <dialog
+      aria-label={label}
+      className={`pg-dialog ${sheet ? 'pg-sheet' : ''} ${className}`}
+      ref={ref}
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <Context.Provider value={value}>
+        <Glass>
+          <IconButton className="pg-close" aria-label="Close" onClick={onClose}>
+            ×
+          </IconButton>
+          {children}
+        </Glass>
+      </Context.Provider>
+    </dialog>,
+    document.body,
+  )
+}
+export function Dialog(props: OverlayProps) {
+  return <Overlay {...props} />
+}
+export function Sheet(props: OverlayProps) {
+  return <Overlay {...props} sheet />
+}

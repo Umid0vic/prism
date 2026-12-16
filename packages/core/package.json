@@ -1,0 +1,24 @@
+{
+  "name": "@prism-glass/core",
+  "version": "1.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "license": "MIT",
+  "description": "Shared optical model, shader sources and spring physics for Prism.",
+  "homepage": "https://prism.osmans.app/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Umid0vic/prism.git",
+    "directory": "packages/core"
+  }
+}

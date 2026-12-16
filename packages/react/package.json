@@ -1,0 +1,32 @@
+{
+  "name": "@prism-glass/react",
+  "version": "1.2.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./glass.css": "./dist/glass.css"
+  },
+  "dependencies": {
+    "@prism-glass/core": "1.2.0"
+  },
+  "peerDependencies": {
+    "react": ">=19",
+    "react-dom": ">=19"
+  },
+  "license": "MIT",
+  "description": "React liquid glass components with WebGL 2 and DOM fallbacks.",
+  "homepage": "https://prism.osmans.app/docs",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Umid0vic/prism.git",
+    "directory": "packages/react"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "prism-workspace",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "libs": "tsc -b packages/core packages/react packages/native && node scripts/pack.mjs",
+    "typecheck": "npm run libs && tsc -p apps/web && tsc -p apps/mobile",
+    "dev": "npm run libs && npm start -w apps/web",
+    "mobile": "npm run libs && npm start -w apps/mobile",
+    "build": "npm run build:web && npm run build -w apps/mobile",
+    "test": "npm run libs && node tests/optics.test.mjs && node tests/examples.mjs && npm test -w apps/mobile && playwright test",
+    "check": "npm run typecheck && npm test && npm run build",
+    "portable": "npm run build:web && node scripts/portable.mjs",
+    "build:web": "npm run libs && npm run build -w apps/web"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "@types/react": "~19.2.2",
+    "@types/react-dom": "~19.2.0",
+    "@playwright/test": "^1.56.1",
+    "canvaskit-wasm": "0.40.0",
+    "prettier": "^3.6.2",
+    "pngjs": "^7.0.0"
+  },
+  "engines": {
+    "node": ">=22.14"
+  },
+  "license": "MIT",
+  "description": "Liquid glass components for React and React Native with shared WebGL and Skia optics."
+}

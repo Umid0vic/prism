@@ -1,0 +1,81 @@
+<h1 align="center">Prism</h1>
+<p align="center">
+  <strong>Liquid glass components for React and React Native</strong><br>
+  <a href="https://prism.osmans.app">Live demo</a> ·
+  <a href="https://prism.osmans.app/components">16 components</a> ·
+  <a href="https://prism.osmans.app/docs">Documentation</a> ·
+  <a href="https://prism.osmans.app/playground">Playground</a>
+</p>
+
+[![A glass Prism logo refracts a snow-covered mountain on the Prism website](docs/prism.jpg)](https://prism.osmans.app)
+
+Drag the lens across the horizon in the [lens study](https://prism.osmans.app/lens).
+Set blur to zero. The horizon still bends at the edge of the glass.
+
+Prism uses the same optical model on the web, iOS, and Android.
+WebGL 2 and Skia draw the glass. React and React Native draw text and controls above it, so they stay sharp.
+
+## Try it locally
+
+Use Node.js 22.14 or later and npm. For the web demo, skip the native Skia download.
+
+```sh
+git clone https://github.com/Umid0vic/prism.git
+cd prism
+SKIP_SKIA_DOWNLOAD=1 npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Select **Inspect**, then select a control to see its source code.
+
+For iOS or Android, run `npm ci` without the skip flag. Then run `npm run mobile`.
+See the [native setup instructions](docs/guide.md#start-here) for Expo and device builds.
+
+## Add a glass card to React
+
+In a React 19 project, install the **core** and **React** archives from the [installation page](https://prism.osmans.app/docs).
+Copy [alps.webp](assets/alps.webp) to your public directory.
+
+```tsx
+import { Card, GlassScene } from '@prism-glass/react'
+import '@prism-glass/react/glass.css'
+
+export function Summit() {
+  return (
+    <GlassScene
+      src="/alps.webp"
+      optics={{ refraction: 0.72, blur: 4 }}
+      style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center' }}
+    >
+      <Card radius={32} style={{ padding: 32 }}>
+        <strong>Mont Blanc</strong>
+        <p>Chamonix, France</p>
+      </Card>
+    </GlassScene>
+  )
+}
+```
+
+The lens samples the image in `src`. Use a local image or a server that permits cross-origin access.
+If WebGL 2 is unavailable, Prism uses CSS blur and tint.
+
+## Explore the source
+
+| Package                                | What it does                                                                 |
+| -------------------------------------- | ---------------------------------------------------------------------------- |
+| [@prism-glass/core](packages/core)     | Defines the optics, geometry, spring motion, and shaders for both platforms. |
+| [@prism-glass/react](packages/react)   | Provides DOM controls, a shared WebGL 2 renderer, and CSS styles.            |
+| [@prism-glass/native](packages/native) | Provides React Native controls with Skia, iOS system glass, and Expo blur.   |
+
+See the [React Native example](docs/guide.md#react-native), [component reference](docs/guide.md#components), and [platform limits](docs/guide.md#rendering-and-limits).
+
+## Contribute
+
+Read the [contribution guide](CONTRIBUTING.md). Install Chromium once, then run the checks before you submit a pull request.
+
+```sh
+npx playwright install chromium
+npm run check
+```
+
+Prism uses the [MIT license](LICENSE). See the [third-party notices](apps/web/public/THIRD_PARTY_NOTICES.txt) for fonts and icons.

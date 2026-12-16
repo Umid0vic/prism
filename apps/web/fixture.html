@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Standalone glass test</title>
+  </head>
+  <body style="margin: 0; background: repeating-linear-gradient(90deg, black 0 15px, white 15px 20px)">
+    <div id="root"></div>
+    <script type="module">
+      import { createElement as h } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { Glass, Button } from '@prism-glass/react'
+      import '@prism-glass/react/glass.css'
+      createRoot(document.getElementById('root')).render(
+        h(
+          'main',
+          null,
+          h(Glass, {
+            style: { width: 260, height: 220, margin: 20 },
+            radius: 48,
+            optics: { blur: 0, refraction: 1 },
+          }),
+          h(Button, null, 'Standalone'),
+        ),
+      )
+    </script>
+  </body>
+</html>

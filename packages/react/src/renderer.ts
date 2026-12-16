@@ -1,0 +1,315 @@
+import { cover, fragment, vertex, spring, uniforms, type Optics } from '@prism-glass/core'
+
+type Lens = {
+  canvas: HTMLCanvasElement
+  radius: number
+  settings: Optics
+  fixedSample?: [number, number]
+}
+
+function createKernel() {
+  const buffer = document.createElement('canvas')
+  const gl = buffer.getContext('webgl2', { alpha: true, antialias: false, depth: false })
+  if (!gl) return null
+  const program = gl.createProgram()
+  if (!program) return null
+  const compile = (kind: number, code: string) => {
+    const shader = gl.createShader(kind)
+    if (!shader) throw Error('Shader unavailable')
+    gl.shaderSource(shader, code)
+    gl.compileShader(shader)
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+      throw Error(gl.getShaderInfoLog(shader) ?? 'Shader error')
+    gl.attachShader(program, shader)
+    gl.deleteShader(shader)
+  }
+  compile(gl.VERTEX_SHADER, vertex)
+  compile(gl.FRAGMENT_SHADER, fragment)
+  gl.linkProgram(program)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+    throw Error(gl.getProgramInfoLog(program) ?? 'Link error')
+  gl.useProgram(program)
+  const locations = new Map<string, WebGLUniformLocation | null>()
+  buffer.addEventListener('webglcontextlost', (event) => {
+    event.preventDefault()
+    kernel = null
+  })
+  return { gl, program, buffer, locations }
+}
+
+// Avoid one context per component preview. Each mounted scene owns just
+// its texture. The shared program and scratch framebuffer survive route changes.
+let kernel: ReturnType<typeof createKernel> = null
+function pipeline(image: HTMLImageElement) {
+  kernel ??= createKernel()
+  if (!kernel) return null
+  const { gl, program, buffer, locations } = kernel
+  const texture = gl.createTexture()
+  if (!texture) return null
+  gl.bindTexture(gl.TEXTURE_2D, texture)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image)
+  gl.generateMipmap(gl.TEXTURE_2D)
+  if (gl.getError() !== gl.NO_ERROR) {
+    gl.deleteTexture(texture)
+    return null
+  }
+  // Sample a tiny luminance map once per image. Keep the shadow estimate
+  // on the CPU so drawing a moving lens never reads pixels back from GL.
+  const probe = document.createElement('canvas')
+  probe.width = probe.height = 48
+  const pixels = probe.getContext('2d')
+  pixels?.drawImage(image, 0, 0, 48, 48)
+  const data = pixels?.getImageData(0, 0, 48, 48).data
+  function ambient(u: number, v: number) {
+    if (!data) return 0.5
+    const index =
+      (Math.min(47, Math.max(0, Math.floor(v * 48))) * 48 +
+        Math.min(47, Math.max(0, Math.floor(u * 48)))) *
+      4
+    return (data[index]! * 0.2126 + data[index + 1]! * 0.7152 + data[index + 2]! * 0.0722) / 255
+  }
+  return {
+    buffer,
+    dispose() {
+      gl.deleteTexture(texture)
+    },
+    paint(lens: Lens, light: [number, number], pressure: number) {
+      const { canvas, settings, radius, fixedSample } = lens
+      const bounds = canvas.getBoundingClientRect()
+      const angle = (Number(canvas.parentElement?.dataset.tilt ?? 0) * Math.PI) / 180
+      const width = angle ? canvas.offsetWidth : bounds.width
+      const height = angle ? canvas.offsetHeight : bounds.height
+      const box = {
+        width,
+        height,
+        x: bounds.x + (bounds.width - width) / 2,
+        y: bounds.y + (bounds.height - height) / 2,
+        bottom: bounds.bottom,
+        top: bounds.top,
+      }
+      if (!box.width || !box.height || box.bottom < -180 || box.top > innerHeight + 180) return
+      gl.bindTexture(gl.TEXTURE_2D, texture)
+      const viewport = image.getBoundingClientRect()
+      const fit = cover({ width: image.naturalWidth, height: image.naturalHeight }, viewport)
+      fit.x += viewport.x
+      fit.y += viewport.y
+      const area = fixedSample
+        ? { x: fixedSample[0], y: fixedSample[1], width: box.width, height: box.height }
+        : box
+      const surface = canvas.parentElement!
+      const cssRadius = getComputedStyle(surface).borderTopLeftRadius
+      const curve = cssRadius.endsWith('px') ? parseFloat(cssRadius) : radius
+      const values = uniforms(
+        area,
+        fit,
+        curve,
+        settings,
+        [light[0] - box.x, light[1] - box.y],
+        angle,
+        pressure,
+      )
+      if (surface.classList.contains('pg')) {
+        let total = 0,
+          squared = 0
+        for (let i = 0; i < 9; i++) {
+          const value = ambient(
+            (values.origin[0]! + width * (0.1 + 0.4 * (i % 3))) / fit.width,
+            (values.origin[1]! + height * (0.1 + 0.4 * Math.floor(i / 3))) / fit.height,
+          )
+          total += value
+          squared += value * value
+        }
+        const contrast = Math.sqrt(Math.max(0, squared / 9 - (total / 9) ** 2))
+        const size = Math.min(1, Math.min(width, height) / 270)
+        const alpha = (0.12 + size * 0.045 + contrast * 0.24 + pressure * 0.065).toFixed(2)
+        const offset = Math.round(4 + size * 14 + pressure * 5)
+        const softness = Math.round(11 + size * 30)
+        const spread = Math.round(-2 - size * 7)
+        const shadow = `0 ${offset}px ${softness}px ${spread}px rgb(7 11 31 / ${alpha})`
+        if (surface.style.getPropertyValue('--pg-shadow') !== shadow)
+          surface.style.setProperty('--pg-shadow', shadow)
+      }
+      const scale = Math.min(devicePixelRatio, 2, 2048 / Math.max(box.width, box.height))
+      const w = Math.ceil(box.width * scale),
+        h = Math.ceil(box.height * scale)
+      // Grow only. All lenses share one context and one texture per scene.
+      if (buffer.width < w) buffer.width = w
+      if (buffer.height < h) buffer.height = h
+      gl.viewport(0, 0, w, h)
+      for (const [key, value] of Object.entries({ ...values, sceneSize: values.span })) {
+        if (!locations.has(key)) locations.set(key, gl.getUniformLocation(program, key))
+        const location = locations.get(key) ?? null
+        if (typeof value === 'number') gl.uniform1f(location, value)
+        else gl.uniform2fv(location, value)
+      }
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+      const ctx = canvas.getContext('2d', { alpha: true })
+      if (!ctx || gl.isContextLost()) return
+      if (canvas.width !== w) canvas.width = w
+      if (canvas.height !== h) canvas.height = h
+      ctx.globalCompositeOperation = 'copy'
+      ctx.drawImage(buffer, 0, buffer.height - h, w, h, 0, 0, w, h)
+      if (!canvas.dataset.ready) canvas.dataset.ready = 'true'
+    },
+  }
+}
+
+export class SceneRenderer {
+  private lenses = new Set<Lens>()
+  private frame = 0
+  private pipe: ReturnType<typeof pipeline> = null
+  private x = { position: 0, velocity: 0 }
+  private y = { position: 0, velocity: 0 }
+  private press = { position: 0, velocity: 0 }
+  private held: Element | null = null
+  private tx = 0
+  private ty = 0
+  private last = 0
+  private animate = (now: number) => {
+    this.frame = 0
+    const dt = this.last ? Math.min((now - this.last) / 1000, 0.033) : 1 / 60
+    this.last = now
+    this.x = spring(this.x, this.tx, dt)
+    this.y = spring(this.y, this.ty, dt)
+    const target = this.held ? 1 : 0
+    this.press = spring(this.press, target, dt, 520, 32)
+    for (const lens of this.lenses) {
+      const surface = lens.canvas.parentElement
+      const owner = surface?.classList.contains('pg-button-surface') ? surface.parentElement : surface
+      const active = owner?.contains(this.held) || (!this.held && lens.canvas.dataset.pressed)
+      if (active && this.press.position > 0) lens.canvas.dataset.pressed = 'true'
+      else if (lens.canvas.dataset.pressed) delete lens.canvas.dataset.pressed
+      this.pipe?.paint(lens, [this.x.position, this.y.position], active ? this.press.position : 0)
+    }
+    if (this.press.position !== target) this.invalidate()
+    if (this.x.position !== this.tx || this.y.position !== this.ty) this.invalidate()
+  }
+  invalidate = () => {
+    if (this.pipe && !this.frame) this.frame = requestAnimationFrame(this.animate)
+  }
+  add(lens: Lens) {
+    this.lenses.add(lens)
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(this.invalidate)
+    observer?.observe(lens.canvas)
+    this.invalidate()
+    return () => {
+      this.lenses.delete(lens)
+      observer?.disconnect()
+    }
+  }
+  connect(image: HTMLImageElement, local: boolean) {
+    this.tx = this.x.position = innerWidth * 0.32
+    this.ty = this.y.position = 0
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const move = (e: PointerEvent) => {
+      if (local) {
+        const r = image.getBoundingClientRect()
+        if (
+          e.clientX < r.left - 80 ||
+          e.clientX > r.right + 80 ||
+          e.clientY < r.top - 80 ||
+          e.clientY > r.bottom + 80
+        )
+          return
+      }
+      if (media.matches) return
+      this.tx = e.clientX
+      this.ty = e.clientY
+      this.invalidate()
+    }
+    const down = (e: PointerEvent) => {
+      if (
+        media.matches ||
+        !e.isPrimary ||
+        !(e.target instanceof Element) ||
+        !image.parentElement?.contains(e.target)
+      )
+        return
+      this.held = e.target
+      move(e)
+    }
+    const up = () => {
+      if (!this.held) return
+      this.held = null
+      this.invalidate()
+    }
+    const hide = () => {
+      for (const { canvas } of this.lenses) delete canvas.dataset.ready
+    }
+    const lost = (e: Event) => {
+      e.preventDefault()
+      hide()
+    }
+    const load = () => {
+      if (!image.naturalWidth || this.pipe) return
+      try {
+        this.pipe = pipeline(image)
+      } catch {
+        hide()
+        return
+      }
+      this.pipe?.buffer.addEventListener('webglcontextlost', lost)
+      this.pipe?.buffer.addEventListener('webglcontextrestored', restore)
+      this.invalidate()
+    }
+    const release = () => {
+      this.pipe?.buffer.removeEventListener('webglcontextlost', lost)
+      this.pipe?.buffer.removeEventListener('webglcontextrestored', restore)
+      this.pipe?.dispose()
+      this.pipe = null
+    }
+    const restore = () => {
+      release()
+      load()
+    }
+    // Keep resources for nearby previews only. Recompute the crop on local
+    // scene resize, even when the lens itself has a fixed size.
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(this.invalidate)
+    resize?.observe(image)
+    let visible = !local || typeof IntersectionObserver === 'undefined'
+    const start = () => {
+      if (visible) load()
+    }
+    const observer = visible
+      ? null
+      : new IntersectionObserver(
+          (entries) => {
+            visible = entries.some((e) => e.isIntersecting)
+            if (visible) load()
+            else release()
+          },
+          { rootMargin: '160px' },
+        )
+    observer?.observe(image)
+    image.addEventListener('load', start)
+    if (image.complete) start()
+    window.addEventListener('pointerdown', down, { passive: true })
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    window.addEventListener('blur', up)
+    window.addEventListener('pointermove', move, { passive: true })
+    window.addEventListener('resize', this.invalidate)
+    if (!local) window.addEventListener('scroll', this.invalidate, true)
+    return () => {
+      image.removeEventListener('load', start)
+      observer?.disconnect()
+      resize?.disconnect()
+      this.held = null
+      this.press = { position: 0, velocity: 0 }
+      window.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      window.removeEventListener('blur', up)
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('resize', this.invalidate)
+      window.removeEventListener('scroll', this.invalidate, true)
+      cancelAnimationFrame(this.frame)
+      this.frame = 0
+      hide()
+      release()
+    }
+  }
+}

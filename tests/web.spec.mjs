@@ -1,0 +1,365 @@
+import { test, expect } from '@playwright/test'
+const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
+const ready = (page) => page.locator('.widget canvas[data-ready]')
+const frame = (page) =>
+  page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+test('WebGL displaces the matched grid at the bevel, even with no blur or shine', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/playground')
+  await expect(ready(page)).toBeVisible()
+  await click(page, 'Grid')
+  await click(page, 'Compare')
+  await expect(page.getByText('Standard blur')).toBeVisible()
+  const set = async (name, key) => page.getByRole('slider', { name, exact: true }).press(key)
+  for (const name of ['Refraction', 'Dispersion', 'Blur', 'Specular']) await set(name, 'Home')
+  const lens = page.locator('.specimen canvas[data-ready]')
+  await expect(lens).toBeVisible()
+  const pixels = async () => {
+    await frame(page)
+    return lens.evaluate((c) => {
+      const x = c.getContext('2d')
+      const line = (y) =>
+        Array.from(x.getImageData(0, y, c.width, 1).data).filter((_, i) => i % 4 === 0)
+      return line(Math.floor(c.height / 2))
+    })
+  }
+  const zero = await pixels()
+  expect(Math.max(...zero) - Math.min(...zero)).toBeGreaterThan(100)
+  await set('Refraction', 'End')
+  const bent = await pixels()
+  expect(bent.slice(0, 27).some((n, i) => Math.abs(n - zero[i]) > 50)).toBe(true)
+  expect(bent[Math.floor(bent.length / 2)]).toBe(zero[Math.floor(zero.length / 2)])
+  await click(page, 'Reset optics')
+  await expect(page.getByRole('slider', { name: 'Blur' })).toHaveValue('8')
+})
+test('player, drag, navigation, keyboard dialog, sheet, code and feedback', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/playground')
+  await expect(ready(page)).toBeVisible()
+  await click(page, 'Favorite')
+  await expect(page.getByLabel('Favorite')).toHaveAttribute('aria-pressed', 'true')
+  await click(page, 'Play')
+  await click(page, 'Pause')
+  await click(page, 'Next track')
+  await expect(page.getByText('Ocean Eyes')).toBeVisible()
+  const card = page.locator('.widget'),
+    box = await card.boundingBox()
+  await page.mouse.move(box.x + 80, box.y + 13)
+  await page.mouse.down()
+  await page.mouse.move(box.x + 125, box.y + 43)
+  await page.mouse.up()
+  expect((await card.boundingBox()).x).toBeCloseTo(box.x + 45)
+  await click(page, 'Weather')
+  await click(page, 'Kyoto')
+  await expect(page.getByText('27°')).toBeVisible()
+  await click(page, 'Components')
+  await click(page, 'Sheet')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await click(page, 'Toast')
+  await expect(page.getByRole('status').filter({ hasText: 'Changes saved' })).toBeVisible()
+  await click(page, 'View code')
+  await click(page, 'React Native')
+  await expect(page.locator('pre')).toContainText('@prism-glass/native')
+  await click(page, 'Close')
+  expect(errors).toEqual([])
+})
+test('narrow viewport has working optics and a readable no-WebGL fallback', async ({ page }) => {
+  await page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (name, ...args) {
+      return name === 'webgl2' ? null : get.call(this, name, ...args)
+    }
+  })
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.goto('/playground')
+  await click(page, 'Optics')
+  await page.getByRole('switch', { name: 'Adaptive contrast' }).click()
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  await click(page, 'Close')
+  await expect(ready(page)).toHaveCount(0)
+  expect(await page.locator('.widget').evaluate((el) => getComputedStyle(el).backdropFilter)).toContain(
+    'blur',
+  )
+  for (const name of ['Photos', 'Messages', 'Settings', 'Clock', 'Music']) {
+    await click(page, name)
+    await expect(page.locator('.widget')).toBeInViewport({ ratio: 0.99 })
+  }
+  await page.goto('/lens')
+  await expect(page.getByText(/Showing fallback glass/)).toBeVisible()
+})
+test('standalone DOM lens and button create local displacement filters', async ({ page }) => {
+  await page.goto('/fixture.html')
+  await expect(page.locator('.pg-dom')).toHaveCount(2)
+  await expect(page.locator('feDisplacementMap')).toHaveCount(6)
+  const lens = page.locator('.pg-dom').first()
+  expect(await lens.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('url')
+  await expect(page.getByRole('button', { name: 'Standalone' })).toBeVisible()
+})
+test('the hero lens moves and springs home, the switch and selection have independent lenses', async ({
+  page,
+}) => {
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/Umid0vic/prism',
+  )
+  const tile = page.locator('.crystal')
+  await expect(tile.locator('canvas[data-ready]')).toBeVisible()
+  const box = await tile.boundingBox()
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 180, y + 40)
+  await expect.poll(async () => (await tile.boundingBox()).x).toBeLessThan(box.x - 110)
+  await page.mouse.up()
+  await expect
+    .poll(async () => Math.abs((await tile.boundingBox()).x - box.x), { timeout: 8000 })
+    .toBeLessThan(0.5)
+  await click(page, 'Tune glass')
+  await page.getByLabel('Magnification', { exact: true }).press('Home')
+  await expect(page.getByRole('slider', { name: 'Magnification' })).toHaveValue('0')
+  await click(page, 'Tune glass')
+  await expect(page.locator('.pg-marker canvas[data-ready]')).toBeVisible()
+  await click(page, 'Month')
+  await expect(page.getByRole('button', { name: 'Month' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.pg-cap canvas[data-ready]')).toBeVisible()
+  await page.getByRole('switch').click()
+  await expect(page.getByRole('switch')).toHaveAttribute('aria-checked', 'false')
+  await page.getByRole('link', { name: 'Compare effects' }).click()
+  await expect(page.getByText('Standard blur')).toBeVisible()
+  await expect(page.getByRole('slider', { name: 'Blur' })).toHaveValue('0')
+  expect(errors).toEqual([])
+})
+test('installation, keyboard search and generated native code match the chosen material', async ({
+  page,
+}) => {
+  await page.goto('/docs')
+  const download = page.waitForEvent('download')
+  await page.getByText('prism-glass-react-1.2.0.tgz', { exact: true }).click()
+  const file = await download
+  expect(await file.failure()).toBe(null)
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.2.0.tgz')
+  await page.keyboard.press('Control+k')
+  await page.getByLabel('Search documentation').fill('segmented')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/docs\/segmented-control$/)
+  await click(page, 'grid')
+  await click(page, 'Optics')
+  await page.getByRole('slider', { name: 'Depth' }).press('End')
+  await click(page, 'Code')
+  await click(page, 'React Native')
+  const sample = page.locator('pre code')
+  await expect(sample).toContainText('depth: 1')
+  await expect(sample).toContainText("require('./grid.png')")
+  await expect(sample).toContainText('@prism-glass/native')
+  await click(page, 'Copy Example.tsx')
+  await expect(page.getByText('Copied')).toBeVisible()
+  await click(page, 'Use dark theme')
+  await page.reload()
+  await expect(page.locator('.site')).toHaveAttribute('data-theme', 'dark')
+  await click(page, 'Code')
+  await expect(page.locator('pre code')).toContainText('@prism-glass/native')
+})
+test('catalog filters, compact navigation and page links work on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 })
+  await page.goto('/')
+  await click(page, 'Menu')
+  await page.getByRole('link', { name: 'Components', exact: true }).click()
+  await expect(page.locator('.example-tile')).toHaveCount(16)
+  await click(page, 'Overlays')
+  await expect(page.locator('.example-tile')).toHaveCount(2)
+  await click(page, 'Open sheet')
+  await click(page, 'Done')
+  await page.getByRole('link', { name: 'Dialog', exact: true }).click()
+  await click(page, 'Browse documentation')
+  await page.getByRole('link', { name: 'Glass scene', exact: true }).click()
+  await expect(page.locator('h1')).toHaveText('Glass scene')
+  await click(page, 'Code')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+  await page.goBack()
+  await expect(page.locator('h1')).toHaveText('Dialog')
+})
+
+test('horizon stays sharp on the face, curls along each end, and tracks lens movement', async ({
+  page,
+}) => {
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/lens')
+  const glass = page.locator('.study-lens')
+  const canvas = glass.locator('canvas[data-ready]')
+  await expect(canvas).toBeVisible()
+  await click(page, 'Refraction')
+  await frame(page)
+  const read = () =>
+    canvas.evaluate((c) => {
+      const ctx = c.getContext('2d')
+      const { width: w, height: h } = c
+      const box = c.getBoundingClientRect()
+      const stage = c.closest('.study').getBoundingClientRect()
+      const y = Math.round(((stage.top + stage.height / 2 - box.top) * h) / box.height)
+      const rgb = ctx.getImageData(0, 0, w, h).data
+      function red(x, y) {
+        return rgb[4 * (y * w + Math.floor(x))]
+      }
+      return {
+        center: [red(w / 2, y - 2), red(w / 2, y + 2)],
+        sides: [red(0.019 * w, y + 4), red(0.981 * w, y + 4)],
+        above: red(w / 2, 1),
+        below: red(w / 2, h - 2),
+        firstDark: Array.from({ length: h }, (_, i) => red(w / 2, i)).findIndex(
+          (r, i) => i > h * 0.1 && r < 110,
+        ),
+      }
+    })
+  const before = await read()
+  expect(before.center[0] - before.center[1]).toBeGreaterThan(95)
+  expect(Math.min(...before.sides)).toBeGreaterThan(135)
+  expect(before.below - before.above).toBeGreaterThan(75)
+  await glass.focus()
+  await page.keyboard.down('ArrowDown')
+  await expect.poll(async () => before.firstDark - (await read()).firstDark).toBeGreaterThan(30)
+  await page.keyboard.up('ArrowDown')
+  await expect.poll(async () => (await read()).firstDark).toEqual(before.firstDark)
+  await click(page, 'Blur')
+  await expect(canvas).toHaveCount(0)
+  await click(page, 'Glass')
+  await expect(canvas).toBeVisible()
+  await click(page, 'dusk')
+  await click(page, 'Player')
+  await click(page, 'Favorite')
+  await expect(page.getByLabel('Favorite')).toHaveAttribute('aria-pressed', 'true')
+  await expect(canvas).toBeVisible()
+  expect(errors).toEqual([])
+})
+
+test('lens study flexes, recenters and stays in bounds on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/lens')
+  const lens = page.locator('.study-lens')
+  await expect(lens.locator('canvas[data-ready]')).toBeVisible()
+  const box = await lens.boundingBox()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 74)
+  await expect.poll(async () => (await lens.boundingBox()).y).toBeGreaterThan(box.y + 40)
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs((await lens.boundingBox()).y - box.y)).toBeLessThan(0.5)
+  await click(page, 'Player')
+  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible()
+  await expect(lens).toBeInViewport({ ratio: 0.99 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
+test('the site uses one live optical scene and keeps the gallery isolated', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const canvas = (selector) => page.locator(selector + ' canvas[data-ready]')
+  const rail = canvas('.rail-base')
+  for (const selector of [
+    '.rail-base',
+    '.rail-lens',
+    '.find',
+    '.theme',
+    '.inspect-button',
+    '.scene-picker',
+    '.hero-links .action-dark',
+  ]) {
+    await expect(canvas(selector)).toBeVisible()
+  }
+  const pixels = () => rail.evaluate((el) => el.toDataURL())
+  const first = await pixels()
+  await click(page, 'Use surf background')
+  await expect(page.locator('.site')).toHaveAttribute('data-landscape', 'surf')
+  await expect(rail).toBeVisible()
+  await frame(page)
+  const second = await pixels()
+  expect(second !== first).toBe(true)
+  await click(page, 'Tune glass')
+  await page.getByRole('slider', { name: 'Blur', exact: true }).press('End')
+  await expect(page.locator('.rail-base')).toHaveCSS('--pg-blur', '32px')
+  await frame(page)
+  expect((await pixels()) !== second).toBe(true)
+  await expect(page.locator('.example-tile .like .pg')).not.toHaveCSS('--pg-blur', '32px')
+  await click(page, 'Close optics')
+  await page.getByRole('link', { name: 'Button', exact: true }).click()
+  await expect(canvas('.doc-rail')).toBeVisible()
+  await expect(page.locator('.preview-tabs')).toHaveCSS('--pg-blur', '32px')
+  await expect(page.locator('.site')).toHaveAttribute('data-landscape', 'surf')
+  await page.keyboard.press('Control+k')
+  await expect(page.getByRole('combobox', { name: 'Search documentation' })).toBeFocused()
+  await page.keyboard.type('switch')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/docs\/switch$/)
+})
+
+test('Inspect shows source for real controls, their scene, and gallery usage without activating them', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await click(page, 'Inspect UI')
+  await click(page, 'Search docs')
+  const dialog = page.getByRole('dialog', { name: 'Component source' })
+  const code = dialog.locator('code')
+  await expect(code).toContainText('function SearchTrigger(')
+  await expect(code).toContainText('<Button')
+  await click(page, 'Dialog')
+  await expect(code).toContainText('function SearchDialog(')
+  await expect(code).toContainText('<TextField')
+  await click(page, 'Site scene')
+  await expect(code).toContainText('<GlassScene')
+  await expect(code).toContainText('optics={settings}')
+  await click(page, 'Copy main.tsx')
+  await expect(dialog.getByText('Copied')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await click(page, 'Inspect UI')
+  await click(page, 'Favorite')
+  await expect(code).toContainText('@prism-glass/react')
+  await expect(dialog).toContainText('Minimal usage')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.like')).toHaveAttribute('aria-pressed', 'false')
+  await click(page, 'Inspect UI')
+  await click(page, 'Use dark theme')
+  await expect(code).toContainText('function ThemeButton(')
+  await expect(page.locator('.site')).toHaveAttribute('data-theme', 'light')
+  await dialog.getByRole('link', { name: 'Open documentation' }).click()
+  await expect(page).toHaveURL(/docs\/icon-button$/)
+  await expect(dialog).toHaveCount(0)
+})
+
+test('phone tuning keeps the lens visible and the inspect shortcut is keyboard operable', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 720 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  await click(page, 'Tune glass')
+  const controls = await page.locator('.hero-controls').boundingBox()
+  const crystal = page.locator('.crystal')
+  expect(controls.y + controls.height).toBeLessThan((await crystal.boundingBox()).y)
+  await expect(crystal).toBeInViewport({ ratio: 1 })
+  await click(page, 'Close optics')
+  await click(page, 'Inspect UI')
+  await crystal.press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Component source' }).locator('code')).toContainText(
+    'function Crystal(',
+  )
+  await page.keyboard.press('Escape')
+  await click(page, 'Inspect UI')
+  await click(page, 'Menu')
+  await expect(page.getByRole('dialog', { name: 'Component source' }).locator('code')).toContainText(
+    '<Sheet',
+  )
+  await expect(page.getByRole('dialog', { name: 'Navigation' })).toHaveCount(0)
+  expect(await page.evaluate(() => document.body.scrollWidth)).toBe(375)
+})

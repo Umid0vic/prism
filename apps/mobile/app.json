@@ -1,0 +1,18 @@
+{
+  "expo": {
+    "name": "Liquid Glass",
+    "slug": "prism-glass",
+    "version": "1.2.0",
+    "platforms": ["ios", "android"],
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "bundleIdentifier": "com.prismglass.playground",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.prismglass.playground"
+    },
+    "icon": "../../assets/icon.png"
+  }
+}

@@ -1,0 +1,60 @@
+name: Verify
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  packages-and-demos:
+    runs-on: ubuntu-latest
+    env:
+      SKIP_SKIA_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: node scripts/portable.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: liquid-glass
+          path: |
+            packages/*/dist
+            apps/*/dist
+            dist/Liquid-Glass.html
+
+  # Manually dispatch on hosts provisioned with the native toolchains.
+  native:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: ios
+          - os: ubuntu-latest
+            target: android
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - run: npm ci
+      - run: npm run libs
+      - run: npx expo prebuild --platform ${{ matrix.target }}
+        working-directory: apps/mobile
+      - run: ./gradlew :app:assembleDebug -PreactNativeArchitectures=arm64-v8a
+        if: matrix.target == 'android'
+        working-directory: apps/mobile/android
+      - run: xcodebuild -workspace LiquidGlass.xcworkspace -scheme LiquidGlass -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+        if: matrix.target == 'ios'
+        working-directory: apps/mobile/ios

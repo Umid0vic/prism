@@ -1,0 +1,121 @@
+import type { Optics } from '@prism-glass/core'
+import type { Background, Id } from './catalog'
+export type Platform = 'React' | 'React Native'
+
+// Short, complete examples that only depend on the target framework and Prism.
+export function assetName(bg: Background) {
+  return bg + (['alps', 'petal', 'surf', 'cloud'].includes(bg) ? '.webp' : '.png')
+}
+export function example(id: Id, platform: Platform, bg: Background, settings: Optics) {
+  const native = platform === 'React Native'
+  const name = id
+    .split('-')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join('')
+  const deps = new Set(['GlassScene', name])
+  const press = native ? 'onPress' : 'onClick'
+  const label = native ? 'accessibilityLabel' : 'aria-label'
+  let state = '',
+    body = '',
+    text = false
+  function wrap(content: string) {
+    if (!native) return content
+    text = true
+    return `<Text style={{ color: 'white' }}>${content}</Text>`
+  }
+  function panel(content: string) {
+    deps.add('Glass')
+    return `<Glass style={{ padding: 20, width: 260 }}>\n        ${content}\n      </Glass>`
+  }
+  switch (id) {
+    case 'glass':
+    case 'glass-scene':
+      deps.add('Glass')
+      body = '<Glass radius={45} style={{ width: 170, height: 140 }} />'
+      break
+    case 'button':
+    case 'icon-button': {
+      const icon = id === 'icon-button'
+      state = 'const [saved, setSaved] = useState(false)'
+      const aria = native ? 'accessibilityState={{ selected: saved }}' : 'aria-pressed={saved}'
+      body = `<${name} ${label}="${icon ? 'Bookmark' : 'Favorite'}" ${aria}
+        ${press}={() => setSaved(!saved)}>
+        {saved ? '${icon ? '★' : 'Favorited'}' : '${icon ? '☆' : 'Favorite'}'}
+      </${name}>`
+      break
+    }
+    case 'switch':
+      state = 'const [enabled, setEnabled] = useState(true)'
+      body = `<Switch label="Notifications" ${native ? 'value' : 'checked'}={enabled} onChange={setEnabled} />`
+      break
+    case 'progress':
+    case 'slider':
+      state = id === 'slider' ? 'const [volume, setVolume] = useState(65)' : ''
+      body = panel(
+        id === 'slider'
+          ? '<Slider label="Volume" value={volume} onChange={setVolume} />'
+          : '<Progress label="Upload" value={0.65} />',
+      )
+      break
+    case 'card':
+      body = `<Card radius={24} style={{ padding: 24 }}>
+        ${wrap('22° · Lake Tahoe')}
+      </Card>`
+      break
+    case 'text-field':
+      state = "const [query, setQuery] = useState('')"
+      body = panel(`<TextField ${label}="Search places" value={query}
+          placeholder="Search places"
+          ${native ? 'onChangeText={setQuery}' : 'onChange={e => setQuery(e.target.value)}'} />`)
+      break
+    case 'segmented-control':
+    case 'dock':
+    case 'tab-bar': {
+      const labels =
+        id === 'segmented-control'
+          ? ['Day', 'Week', 'Month']
+          : id === 'dock'
+            ? ['Home', 'Music', 'Map']
+            : ['Home', 'Search', 'Profile']
+      state = `const [page, setPage] = useState('${labels[id === 'segmented-control' ? 1 : 0]}')
+  const items = ['${labels.join("', '")}']
+    .map(value => ({ value, label: value }))`
+      body = `<${name} label="${id === 'segmented-control' ? 'Period' : 'Pages'}" items={items}
+        value={page} onChange={setPage} />`
+      break
+    }
+    case 'dialog':
+    case 'sheet':
+    case 'toast':
+      deps.add('Button')
+      state = 'const [open, setOpen] = useState(false)'
+      body =
+        id === 'toast'
+          ? `{open ? (
+        <Toast onDismiss={() => setOpen(false)}>Saved to library</Toast>
+      ) : (
+        <Button ${press}={() => setOpen(true)}>Show toast</Button>
+      )}`
+          : `<Button ${press}={() => setOpen(true)}>Open ${id}</Button>
+      <${name} label="Quick preview" open={open} onClose={() => setOpen(false)}>
+        <Button ${press}={() => setOpen(false)}>Done</Button>
+      </${name}>`
+      break
+    case 'badge':
+      body = panel('<Badge>12</Badge>')
+      break
+  }
+  const config = JSON.stringify(settings, null, 2).replaceAll(/"(\w+)":/g, '$1:')
+  return `${state ? "import { useState } from 'react'\n" : ''}${text ? "import { Text } from 'react-native'\n" : ''}import { ${[...deps].join(', ')} } from '@prism-glass/${native ? 'native' : 'react'}'
+${native ? '' : "import '@prism-glass/react/glass.css'\n"}
+const optics = ${config}
+
+export default function Example() {
+  ${state ? state + '\n  ' : ''}return (
+    <GlassScene ${native ? `source={require('./${assetName(bg)}')}` : `local src="/${assetName(bg)}"`} optics={optics}
+      style={{ ${native ? "flex: 1, alignItems: 'center', justifyContent: 'center'" : "height: 320, display: 'grid', placeItems: 'center'"} }}>
+      ${body}
+    </GlassScene>
+  )
+}`
+}

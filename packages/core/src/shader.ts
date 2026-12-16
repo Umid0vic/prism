@@ -1,0 +1,178 @@
+// One optical model in logical points. Both backends return premultiplied RGBA.
+export const vertex = `#version 300 es
+out vec2 uv;
+void main(){
+  vec2 p=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
+  uv=vec2(p.x,1.-p.y);
+  gl_Position=vec4(p*2.-1.,0.,1.);
+}`
+const model = `
+uniform vec2 extent, origin, span, lamp, axis;
+uniform float corner, strength, splitRGB, haze, shine, automatic, depth, zoom, contact;
+
+vec3 filtered(vec2 p,float r,float footprint,vec2 ray){
+  if(footprint<=.6)return diffuse(p,r);
+  // Integrate along the compressed direction, preserving detail across it.
+  vec2 stepRay=ray*min(9.,footprint)*.42;
+  float width=max(r,.30*footprint);
+  vec3 taps=sourceAt(p-stepRay,width)+2.*sourceAt(p,width)+sourceAt(p+stepRay,width);
+  if(footprint>=1.5)return taps*.25;
+  return mix(diffuse(p,r),taps*.25,smoothstep(.6,1.5,footprint));
+}
+
+vec2 world(vec2 v){
+  return axis*v.x+vec2(-axis.y,axis.x)*v.y;
+}
+float luma(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
+
+// Smooth fillet. Extend the tangent into the straight side and let curvature
+// go to zero at the join. Keep the circular limit for round buttons.
+// The gradient gives the normal and converts implicit distance to points.
+vec3 profile(vec2 q,vec2 mid){
+  float r=max(corner,.01);
+  vec2 reach=min(mid,vec2(1.40*r));
+  vec2 power=2.+1.06*smoothstep(vec2(1.),vec2(1.50),mid/r);
+  vec2 v=max(vec2(0.),1.+(abs(q)-mid)/reach);
+  vec2 partials=pow(v,power-1.);
+  float rho=sqrt(dot(v,partials));
+  vec2 grad=power*partials/reach;
+  float g=max(.00001,length(grad));
+  vec2 n=sign(q)*grad/g;
+  float d=(1.-rho)*2.*rho/g;
+  // At the medial axis the implicit function has zero gradient.
+  float inside=min(mid.x-abs(q.x),mid.y-abs(q.y));
+  d=mix(inside,d,smoothstep(.04,.55,rho));
+  return vec3(n,d);
+}
+
+// Angle of the transmitted ray through a curved air/glass interface,
+// projected onto a flat rear plane. tan(i - asin(sin(i) / 1.49)).
+float snell(float s){
+  float ci=sqrt(max(0.,1.-s*s));
+  float ct=sqrt(1.49*1.49-s*s);
+  return s*(ct-ci)/(ci*ct+s*s);
+}
+
+vec4 lens(vec2 p){
+  vec2 mid=extent*.5;
+  float size=min(mid.x,mid.y);
+  vec2 q=p-mid;
+  vec3 field=profile(q,mid);
+  float mask=smoothstep(-.40,.40,field.z);
+  if(mask<=0.) return vec4(0.);
+  float d=max(0.,field.z);
+  vec2 n=field.xy;
+  vec2 normal=world(n);
+  vec2 center=origin+mid;
+  vec2 local=world(q);
+  vec2 L=lamp-mid-local;
+  float nearLight=exp(-length(L)/max(38.,size*.85));
+  float lift=contact*(.38+.62*nearLight);
+  float scale=smoothstep(14.,156.,size);
+
+  // The face has a shallow curvature. A steeper meniscus at the edge
+  // can send a ray past the optical axis. Its tangential component turns
+  // a straight horizon back on itself even at the ends of a capsule.
+  float radius=min(size,max(corner,3.));
+  float band=min(176.,radius*(.37+.63*depth));
+  float shoulder=max(0.,1.-d/max(.01,band));
+  float sine=min(.99999,shoulder*shoulder*(.24+.76*shoulder));
+  float bend=snell(sine);
+  float thickness=min(256.,mix(radius,size,.56));
+  float travel=strength*bend*(1.08+.60*depth)*thickness*(1.+.14*lift);
+  vec2 face=q/max(mid,vec2(.01));
+  vec2 direction=normal*.16+world(face*(.86+.25*n.yx*n.yx));
+  vec2 samplePos=center+local/(1.+strength*(zoom+.045*lift))-direction*travel;
+
+  // A clear rim and progressively softer substrate. Limit the scattering
+  // on a small control. Keep the channel paths coherent through the face.
+  float blurRadius=haze*mix(.40,.86,scale)*(1.-.94*sine)*(1.-.22*lift);
+  // Project the pixel footprint along the steep part of the ray field.
+  // This suppresses shimmer from compressed image detail at grazing angles.
+  float footprint=travel*(.016+.044*sine);
+  vec3 color=filtered(samplePos,blurRadius,footprint,direction);
+  if(sine*splitRGB>.006){
+    vec2 delta=direction*sine*splitRGB*mix(2.2,5.6,scale);
+    color.r=filtered(samplePos-delta,blurRadius,footprint,direction).r;
+    color.b=filtered(samplePos+delta,blurRadius,footprint,direction).b;
+  }
+
+  // Local adaptation under white content. Compress bright, busy areas
+  // while keeping the perimeter transparent. No tint in clear mode.
+  vec3 environment=sourceAt(center+local,max(5.,size*.14));
+  float y=luma(color);
+  float detail=abs(y-luma(environment));
+  // Retain the tonal range of a clear lens. The extra compression
+  // is for a scattering layer with controls over it.
+  float density=automatic*(.72+.28*smoothstep(0.,6.,haze))*(1.-smoothstep(.15,.9,shoulder));
+  float attenuation=(.46*smoothstep(.27,.98,y)+.12*detail)*density;
+  color*=1.-attenuation;
+  color+=density*vec3(.022,.026,.034)*(1.-y);
+
+  if(shine<=0.)return vec4(clamp(color,0.,1.)*mask,mask);
+
+  // Use the opposite part of the actual scene as the environment reflected
+  // by a grazing ray. The same edge can be dark or bright as it moves.
+  float grazing=1.-sqrt(max(0.,1.-sine*sine));
+  float fresnel=.04+.96*pow(grazing,5.);
+  float line=exp(-pow(d/mix(.78,1.18,scale),2.));
+  vec3 reflected=sourceAt(center-local*.86-normal*thickness*.18,1.6);
+  float contrast=abs(luma(reflected)-luma(sourceAt(center+local,1.6)));
+  float exposure=shine*(1.+.26*lift);
+  float reflectivity=clamp(exposure*(fresnel*sine+line*(.44+.36*contrast)),0.,1.);
+  color=mix(color,reflected,reflectivity);
+
+  // A pair of opposing soft lights and a moving highlight. Tight lobe
+  // at grazing incidence, broad low-energy spill just under the surface.
+  vec2 pointer=L/max(length(L),.01);
+  vec2 key=normalize(vec2(-.73,-.69)+pointer*(.23+.46*nearLight));
+  float alignment=dot(normal,key);
+  float spec=pow(min(1.,abs(alignment)),4.);
+  float spot=pow(abs(dot(normal,pointer)),6.)*nearLight;
+  float shadow=1.-smoothstep(.04,.55,spec);
+  float rim=exp(-d/max(.8,1.4*scale));
+  float energy=clamp(.045+1.1*spec+.78*spot+
+          .66*contrast*(1.-smoothstep(.25,.68,y))+.84*max(0.,normal.y)*(1.-y),0.,1.);
+  color*=1.-exposure*shadow*(.26*line+.048*sine);
+  color=mix(color,vec3(.98,.99,1.),clamp(exposure*energy*(line+.47*rim),0.,1.));
+  color+=exposure*(vec3(.78,.89,1.)*sine*(.105*spec+.14*spot+.024+.038*abs(normal.x))+
+          (.080+.13*contact)*nearLight*nearLight*(1.-.52*scale));
+  return vec4(clamp(color,0.,1.)*mask,mask);
+}
+`
+export const fragment = `#version 300 es
+precision highp float;
+uniform sampler2D scene;
+uniform vec2 sceneSize;
+in vec2 uv;
+out vec4 result;
+vec3 sourceAt(vec2 p,float r){
+  float lod=log2(max(1.,r*float(textureSize(scene,0).x)/sceneSize.x*.53));
+  return textureLod(scene,p/sceneSize,lod).rgb;
+}
+// Trilinear mip samples already integrate over square footprints.
+vec3 diffuse(vec2 p,float r){
+  if(r<.25) return sourceAt(p,0.);
+  vec2 a=vec2(.48,.22)*r;
+  vec2 b=vec2(-a.y,a.x);
+  return (sourceAt(p,r)*2.+sourceAt(p-a,r)+sourceAt(p+a,r)+
+          sourceAt(p-b,r)+sourceAt(p+b,r))/6.;
+}
+${model}
+void main(){ result=lens(uv*extent); }`
+export const sksl = `
+uniform shader scene;
+float3 sourceAt(float2 p,float r){return scene.eval(p).rgb;}
+// The image child can lack mipmaps. Use a denser kernel in Skia.
+float3 diffuse(float2 p,float r){
+  if(r<.25) return sourceAt(p,0.);
+  float3 c=sourceAt(p,r)*3.;
+  for(int i=0;i<12;i++){
+    float a=float(i)*2.617994;
+    float t=mod(float(i),2.);
+    c+=sourceAt(p+r*mix(.44,.94,t)*float2(cos(a),sin(a)),r)*(2.-t);
+  }
+  return c/21.;
+}
+${model.replaceAll('vec2', 'float2').replaceAll('vec3', 'float3').replaceAll('vec4', 'float4')}
+half4 main(float2 p){return half4(lens(p));}`
