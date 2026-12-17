@@ -472,22 +472,26 @@ test('a held segment previews without committing and retracts when canceled', as
   await page.mouse.move(center, target.y + target.height / 2)
   await page.mouse.down()
   await expect.poll(async () => (await lens.boundingBox()).height).toBeGreaterThan(rest.height + 2)
-  await expect.poll(async () => {
-    const box = await lens.boundingBox()
-    return Math.abs(box.x + box.width / 2 - center)
-  }).toBeLessThan(1)
+  await expect
+    .poll(async () => {
+      const box = await lens.boundingBox()
+      return Math.abs(box.x + box.width / 2 - center)
+    })
+    .toBeLessThan(1)
   await expect(week).toHaveAttribute('aria-pressed', 'true')
-  expect(await week.evaluate((el) => parseFloat(el.style.translate))).toBeLessThan(0)
+  expect(
+    await week.locator('.pg-choice-content').evaluate((el) => parseFloat(el.style.translate)),
+  ).toBeLessThan(0)
   await page.mouse.move(center, target.y - 30)
   await page.mouse.up()
   await expect.poll(async () => Math.abs((await lens.boundingBox()).x - rest.x)).toBeLessThan(1)
-  await expect(week).toHaveCSS('translate', 'none')
+  await expect(week.locator('.pg-choice-content')).toHaveCSS('translate', 'none')
   await expect(week).toHaveAttribute('aria-pressed', 'true')
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.mouse.move(center, target.y + target.height / 2)
   await page.mouse.down()
   expect((await lens.boundingBox()).height).toBeCloseTo(rest.height)
-  await expect(week).toHaveCSS('translate', 'none')
+  await expect(week.locator('.pg-choice-content')).toHaveCSS('translate', 'none')
   await page.mouse.up()
   await expect(day).toHaveAttribute('aria-pressed', 'true')
 })

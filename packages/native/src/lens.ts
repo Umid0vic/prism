@@ -1,4 +1,11 @@
-import { leadingEdge, trailingEdge, scrubSpring, liftSpring, spring } from '@prism-glass/core'
+import {
+  leadingEdge,
+  trailingEdge,
+  scrubTrail,
+  scrubSpring,
+  liftSpring,
+  spring,
+} from '@prism-glass/core'
 
 const rest = (position: number) => ({ position, velocity: 0 })
 export function at(center: number, width: number, pressure = 0) {
@@ -23,7 +30,7 @@ export function advance(
   }
   const frame = {
     head: move(previous.head, center, dragging ? scrubSpring : leadingEdge),
-    tail: move(previous.tail, center, dragging ? leadingEdge : trailingEdge),
+    tail: move(previous.tail, center, dragging ? scrubTrail : trailingEdge),
     size: move(previous.size, width, dragging ? scrubSpring : leadingEdge),
     pressure: move(previous.pressure, Number(held), liftSpring),
   }

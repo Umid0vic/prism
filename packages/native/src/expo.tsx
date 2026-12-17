@@ -103,17 +103,22 @@ function useLens(
       return
     }
     if (pending.current !== null) return
+    // A cold tab can mount before its first display callback. Start tap
+    // motion on that frame. Keep the real elapsed time for text and drags.
     let last = performance.now()
+    let first = true
     const step = (time: number) => {
       const next = target.current
+      const elapsed = Math.max(0, (time - last) / 1000)
       const result = advance(
         current.current,
         next.center,
         next.width,
         next.held,
         next.dragging,
-        Math.max(0, (time - last) / 1000),
+        first && !next.dragging ? Math.min(elapsed, 1 / 60) : elapsed,
       )
+      first = false
       last = time
       current.current = result.frame
       setFrame(result.frame)
@@ -139,34 +144,43 @@ function Lens({
   solid: boolean
   edge?: string
 }) {
+  const pad = edge ? 0 : 3
+  // Reserve two points for lift and one for the rim, even when a row
+  // has no padding. Do not expand the responder or the measured text.
   return (
-    <Svg width="100%" height="100%">
-      <Defs>
-        <LinearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
-          <Stop offset="0" stopColor="white" stopOpacity={0.85} />
-          <Stop offset="0.5" stopColor="white" stopOpacity={0.22} />
-          <Stop offset="1" stopColor="white" stopOpacity={0.6} />
-        </LinearGradient>
-        {edge && (
-          <LinearGradient id="glint" x1="0%" y1="0%" x2="22%" y2="100%">
-            <Stop offset="0" stopColor="white" stopOpacity={0.34} />
-            <Stop offset="0.48" stopColor="white" stopOpacity={0.02} />
-            <Stop offset="1" stopColor="white" stopOpacity={0.09} />
+    <View style={{ position: 'absolute', top: -pad, bottom: -pad, left: -pad, right: -pad }}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <LinearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset="0" stopColor="white" stopOpacity={0.85} />
+            <Stop offset="0.5" stopColor="white" stopOpacity={0.22} />
+            <Stop offset="1" stopColor="white" stopOpacity={0.6} />
           </LinearGradient>
-        )}
-      </Defs>
-      <G translateX={shape.left} translateY={top + (h * (1 - shape.scaleY)) / 2} scaleY={shape.scaleY}>
-        <Path
-          d={shape.path}
-          fill={color}
-          fillOpacity={solid ? 1 : 1 - 0.18 * shape.energy}
-          stroke={solid ? 'none' : 'url(#rim)'}
-          strokeWidth={1}
-          strokeOpacity={0.56 + 0.44 * shape.energy}
-        />
-        {edge && !solid && <Path d={shape.path} fill="url(#glint)" stroke={edge} strokeWidth={1} />}
-      </G>
-    </Svg>
+          {edge && (
+            <LinearGradient id="glint" x1="0%" y1="0%" x2="22%" y2="100%">
+              <Stop offset="0" stopColor="white" stopOpacity={0.34} />
+              <Stop offset="0.48" stopColor="white" stopOpacity={0.02} />
+              <Stop offset="1" stopColor="white" stopOpacity={0.09} />
+            </LinearGradient>
+          )}
+        </Defs>
+        <G
+          translateX={pad + shape.left}
+          translateY={pad + top + (h * (1 - shape.scaleY)) / 2}
+          scaleY={shape.scaleY}
+        >
+          <Path
+            d={shape.path}
+            fill={color}
+            fillOpacity={solid ? 1 : 1 - 0.18 * shape.energy}
+            stroke={solid ? 'none' : 'url(#rim)'}
+            strokeWidth={1}
+            strokeOpacity={0.56 + 0.44 * shape.energy}
+          />
+          {edge && !solid && <Path d={shape.path} fill="url(#glint)" stroke={edge} strokeWidth={1} />}
+        </G>
+      </Svg>
+    </View>
   )
 }
 

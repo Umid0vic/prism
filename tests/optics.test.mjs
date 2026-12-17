@@ -599,3 +599,46 @@ test('a passive text lens follows RTL words, reverses and resizes without pressu
   for (let i = 0; i < 60; i++) frame = advance(frame, 241, 80, false, true, 1 / 60).frame
   assert.deepEqual(frame, at(241, 80))
 })
+
+test('liquid paths agree across refresh rates, dropped frames and a mid-flight reversal', () => {
+  function run(steps) {
+    let frame = at(42, 84)
+    const trace = []
+    for (const [center, width, held, drag] of [
+      [338, 42, true, false],
+      [80, 120, true, true],
+      [132, 64, false, false],
+    ]) {
+      for (const dt of steps) {
+        frame = advance(frame, center, width, held, drag, dt).frame
+        const shape = liquidShape(frame.head.position, frame.tail.position, frame.size.position, 44)
+        assert.ok(shape.length <= frame.size.position + 4 + 44 * 1.65)
+        assert.ok(!/NaN|Infinity/.test(shape.path))
+      }
+      trace.push(...Object.values(frame).flatMap(({ position, velocity }) => [position, velocity]))
+    }
+    return trace
+  }
+  const reference = run([0.1])
+  for (const steps of [6, 9, 12]
+    .map((n) => Array(n).fill(0.1 / n))
+    .concat([[0.016, 0.031, 0.004, 0.049]])) {
+    run(steps).forEach((value, i) => assert.ok(Math.abs(value - reference[i]) < 1e-8))
+  }
+})
+
+test('short and long taps approach without overshoot and text catches up within a word', () => {
+  for (const distance of [12, -75, 296, -380]) {
+    let frame = at(0, 88)
+    for (let i = 0; i < 60; i++) {
+      const next = advance(frame, distance, 48, false, false, 1 / 60).frame
+      assert.ok(Math.abs(next.head.position) >= Math.abs(frame.head.position))
+      assert.ok(Math.abs(next.head.position) <= Math.abs(distance))
+      frame = next
+    }
+    assert.deepEqual(frame, at(distance, 48))
+  }
+  const word = advance(at(200, 104), 115, 44, false, true, 0.24).frame
+  assert.ok(Math.abs(word.tail.position - 115) < 1)
+  assert.ok(Math.abs(word.size.position - 44) < 0.05)
+})

@@ -13,6 +13,7 @@ import {
   leadingEdge,
   trailingEdge,
   scrubSpring,
+  scrubTrail,
   liftSpring,
   itemAttraction,
 } from '@prism-glass/core'
@@ -44,7 +45,7 @@ export function useLiquid(center: number, width: number, height: number, ready =
       pressure.value = reduced ? 0 : withSpring(Number(phase === 'hold'), liftSpring)
     }
     head.value = reduced ? x : withSpring(x, dragging ? scrubSpring : leadingEdge)
-    tail.value = reduced ? x : withSpring(x, dragging ? leadingEdge : trailingEdge)
+    tail.value = reduced ? x : withSpring(x, dragging ? scrubTrail : trailingEdge)
   }
   return { shape, head, follow }
 }

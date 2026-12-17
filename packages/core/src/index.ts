@@ -82,7 +82,7 @@ export interface SpringState {
   position: number
   velocity: number
 }
-/** Damped oscillator, integrated in bounded semi-implicit steps. */
+/** Exact critical damping for the liquid springs. Other springs use bounded steps. */
 export function spring(
   state: SpringState,
   target: number,
@@ -91,6 +91,18 @@ export function spring(
   damping = 26,
 ): SpringState {
   let { position, velocity } = state
+  if (damping > 0 && damping * damping === 4 * stiffness) {
+    // x(t) = (a + bt) exp(-omega t). Preserve both initial conditions
+    // when the destination or stiffness changes during a gesture.
+    const t = Math.max(0, seconds)
+    const omega = damping / 2
+    const a = position - target
+    const b = velocity + omega * a
+    const decay = Math.exp(-omega * t)
+    position = target + (a + b * t) * decay
+    velocity = (velocity - omega * b * t) * decay
+    seconds = 0
+  }
   let remaining = clamp(seconds, 0.1)
   while (remaining > 0) {
     const dt = Math.min(remaining, 1 / 120)
@@ -147,6 +159,7 @@ export {
   leadingEdge,
   trailingEdge,
   scrubSpring,
+  scrubTrail,
   liftSpring,
   scrubTarget,
   itemAttraction,

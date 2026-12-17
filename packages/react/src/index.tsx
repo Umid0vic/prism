@@ -629,8 +629,10 @@ function Choices<T extends string>({
           title={i.label}
           onClick={() => onChange(i.value)}
         >
-          {i.icon}
-          {variant !== 'dock' || !i.icon ? i.label : null}
+          <span className="pg-choice-content">
+            {i.icon}
+            {variant !== 'dock' || !i.icon ? i.label : null}
+          </span>
         </Button>
       ))}
     </Glass>

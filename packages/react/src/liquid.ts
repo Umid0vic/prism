@@ -5,6 +5,7 @@ import {
   trailingEdge,
   liquidShape,
   scrubSpring,
+  scrubTrail,
   liftSpring,
   scrubTarget,
   itemAttraction,
@@ -49,22 +50,22 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
     let preview: HTMLElement | null = null
     let pointer: { id: number; start: number; top: number; dragging: boolean; x?: number } | undefined
     let items: HTMLElement[] = []
-    let cells: { node: HTMLElement; center: number; width: number }[] = []
+    let cells: { node: HTMLElement; label: HTMLElement | null; center: number; width: number }[] = []
     const paint = (now: number) => {
       frame = 0
-      const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
+      const dt = Math.max(0, now - last) / 1000
       last = now
       const alpha = toolbar && !preview ? 0 : 1
       const lift = pointer && preview && !media.matches ? 1 : 0
-      if (media.matches) {
+      if (media.matches || dt > 0.5) {
         head = tail = still(x)
         width = still(w)
         pressure = still(0)
         visibility = still(alpha)
       } else {
         head = advance(head, x, dt, pointer?.dragging ? scrubSpring : leadingEdge)
-        tail = advance(tail, x, dt, pointer?.dragging ? leadingEdge : trailingEdge)
-        width = advance(width, w, dt)
+        tail = advance(tail, x, dt, pointer?.dragging ? scrubTrail : trailingEdge)
+        width = advance(width, w, dt, pointer?.dragging ? scrubSpring : leadingEdge)
         pressure = advance(pressure, lift, dt, liftSpring)
         visibility = advance(visibility, alpha, dt)
       }
@@ -77,9 +78,10 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       if (rim) rim.setAttribute('d', shape.path)
       if (toolbar) node.style.opacity = String(visibility.position)
       for (const cell of cells) {
+        if (!cell.label) continue
         const offset = cell.center - head.position
         const shift = itemAttraction(offset, cell.width, shape.energy, dock)
-        cell.node.style.translate =
+        cell.label.style.translate =
           shift.y && !cell.node.matches(':disabled') ? `${shift.x}px ${shift.y}px` : ''
       }
       if (!toolbar && !dock) repaint?.(node)
@@ -135,6 +137,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       const initial = !w || (toolbar && !visibility.position)
       cells = items.map((el) => ({
         node: el,
+        label: el.querySelector<HTMLElement>(':scope > .pg-choice-content'),
         center: el.offsetLeft + el.offsetWidth / 2,
         width: Math.max(1, el.offsetWidth),
       }))
@@ -185,7 +188,6 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       pointer = { id: e.pointerId, start: e.clientX, top: e.clientY, dragging: false }
       // Start previewing immediately, even for a stationary touch. Selection
       // stays controlled until the click or release of a horizontal drag.
-      if (!media.matches) pressure.velocity = (1 - pressure.position) * 16
       show(el)
     }
     const move = (e: PointerEvent) => {
@@ -199,7 +201,8 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       }
       pointer.dragging = true
       const box = row.getBoundingClientRect()
-      const local = ((e.clientX - box.left) * row.offsetWidth) / box.width
+      const local =
+        row.scrollLeft + ((e.clientX - box.left) * row.offsetWidth) / box.width - row.clientLeft
       const target = cells.find((c) => Math.abs(c.center - local) <= c.width / 2)
       if (!target || target.node.matches(':disabled')) return
       pointer.x = scrubTarget(
@@ -234,7 +237,8 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       pointer = undefined
       if (!drag) return show(null)
       const box = row.getBoundingClientRect()
-      const local = ((e.clientX - box.left) * row.offsetWidth) / box.width
+      const local =
+        row.scrollLeft + ((e.clientX - box.left) * row.offsetWidth) / box.width - row.clientLeft
       const target = cells.find((c) => Math.abs(c.center - local) <= c.width / 2)
       if (
         e.type === 'pointerup' &&
@@ -303,7 +307,7 @@ export function useTextHighlight(target: import('react').RefObject<HTMLElement |
         size = still(width)
       } else {
         head = advance(head, center, dt, scrubSpring)
-        tail = advance(tail, center, dt, leadingEdge)
+        tail = advance(tail, center, dt, scrubTrail)
         size = advance(size, width, dt, scrubSpring)
       }
       const shape = liquidShape(head.position, tail.position, size.position, height)
