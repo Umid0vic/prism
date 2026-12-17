@@ -24,7 +24,7 @@ export function advance(
   const frame = {
     head: move(previous.head, center, dragging ? scrubSpring : leadingEdge),
     tail: move(previous.tail, center, dragging ? leadingEdge : trailingEdge),
-    size: move(previous.size, width, leadingEdge),
+    size: move(previous.size, width, dragging ? scrubSpring : leadingEdge),
     pressure: move(previous.pressure, Number(held), liftSpring),
   }
   return { frame, moving }

@@ -77,8 +77,9 @@ function useLens(
   held: boolean,
   dragging: boolean,
   reduced: boolean,
+  enter = false,
 ) {
-  const [frame, setFrame] = useState(() => at(center, width))
+  const [frame, setFrame] = useState(() => at(center, enter && !reduced ? width * 0.78 : width))
   const current = useRef(frame)
   const target = useRef({ center, width, row, held, dragging })
   const pending = useRef<number | null>(null)
@@ -121,6 +122,86 @@ function useLens(
     pending.current = requestAnimationFrame(step)
   }, [center, width, row, held, dragging, reduced])
   return frame
+}
+
+function Lens({
+  shape,
+  top,
+  h,
+  color,
+  solid,
+  edge,
+}: {
+  shape: ReturnType<typeof liquidShape>
+  top: number
+  h: number
+  color: string
+  solid: boolean
+  edge?: string
+}) {
+  return (
+    <Svg width="100%" height="100%">
+      <Defs>
+        <LinearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
+          <Stop offset="0" stopColor="white" stopOpacity={0.85} />
+          <Stop offset="0.5" stopColor="white" stopOpacity={0.22} />
+          <Stop offset="1" stopColor="white" stopOpacity={0.6} />
+        </LinearGradient>
+        {edge && (
+          <LinearGradient id="glint" x1="0%" y1="0%" x2="22%" y2="100%">
+            <Stop offset="0" stopColor="white" stopOpacity={0.34} />
+            <Stop offset="0.48" stopColor="white" stopOpacity={0.02} />
+            <Stop offset="1" stopColor="white" stopOpacity={0.09} />
+          </LinearGradient>
+        )}
+      </Defs>
+      <G translateX={shape.left} translateY={top + (h * (1 - shape.scaleY)) / 2} scaleY={shape.scaleY}>
+        <Path
+          d={shape.path}
+          fill={color}
+          fillOpacity={solid ? 1 : 1 - 0.18 * shape.energy}
+          stroke={solid ? 'none' : 'url(#rim)'}
+          strokeWidth={1}
+          strokeOpacity={0.56 + 0.44 * shape.energy}
+        />
+        {edge && !solid && <Path d={shape.path} fill="url(#glint)" stroke={edge} strokeWidth={1} />}
+      </G>
+    </Svg>
+  )
+}
+
+export interface TextHighlightProps {
+  /** Physical coordinates relative to the text container, including in RTL. */
+  box: LayoutRectangle
+  color: string
+  edge: string
+  reduceMotion?: boolean
+  testID?: string
+}
+
+/** One passive lens per line. The glyphs and hit regions never move. */
+export function TextHighlight(props: TextHighlightProps) {
+  const { x, y, width, height } = props.box
+  if (![x, y, width, height].every(Number.isFinite) || width <= 0 || height <= 0) return null
+  return <LineHighlight key={y} {...props} />
+}
+
+function LineHighlight({ box, color, edge, reduceMotion, testID }: TextHighlightProps) {
+  const reduced = useReducedMotion() || !!reduceMotion
+  const solid = useSolid()
+  // The scrub springs catch up to rapid updates without a press or label lift.
+  const frame = useLens(mid(box), box.width, box.y, false, true, reduced, true)
+  const shape = liquidShape(frame.head.position, frame.tail.position, frame.size.position, box.height)
+  return (
+    <View
+      pointerEvents="none"
+      aria-hidden
+      testID={testID}
+      style={{ position: 'absolute', start: 0, end: 0, top: box.y, height: box.height }}
+    >
+      <Lens shape={shape} top={0} h={box.height} color={color} edge={edge} solid={solid} />
+    </View>
+  )
 }
 
 type Item<T extends string> = { value: T; label: string; disabled?: boolean }
@@ -214,29 +295,7 @@ function Choices<T extends string>({
         )}
       {show && (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height="100%">
-            <Defs>
-              <LinearGradient id="rim" x1="0%" y1="0%" x2="0%" y2="100%">
-                <Stop offset="0" stopColor="white" stopOpacity={0.85} />
-                <Stop offset="0.5" stopColor="white" stopOpacity={0.22} />
-                <Stop offset="1" stopColor="white" stopOpacity={0.6} />
-              </LinearGradient>
-            </Defs>
-            <G
-              translateX={shape.left}
-              translateY={rect.y + (h * (1 - shape.scaleY)) / 2}
-              scaleY={shape.scaleY}
-            >
-              <Path
-                d={shape.path}
-                fill={color}
-                fillOpacity={solid ? 1 : 1 - 0.18 * shape.energy}
-                stroke={solid ? 'none' : 'url(#rim)'}
-                strokeWidth={1}
-                strokeOpacity={0.56 + 0.44 * shape.energy}
-              />
-            </G>
-          </Svg>
+          <Lens shape={shape} top={rect.y} h={h} color={color} solid={solid} />
         </View>
       )}
       {items.map((item, i) => {

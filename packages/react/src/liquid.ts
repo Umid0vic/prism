@@ -273,3 +273,97 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
   useLayoutEffect(() => refresh.current?.())
   return ref
 }
+
+/** Attach the returned ref to a decorative layer inside a positioned text container.
+ * The target can be any descendant. Keep the text in its original inline layout. */
+export function useTextHighlight(target: import('react').RefObject<HTMLElement | null>) {
+  const ref = useRef<HTMLDivElement>(null)
+  const refresh = useRef<() => void>(undefined)
+  useLayoutEffect(() => {
+    const node = ref.current
+    const parent = node?.parentElement
+    if (!node || !parent) return
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    let observed: HTMLElement | null = null
+    let frame = 0,
+      last = 0,
+      center = 0,
+      top = 0,
+      width = 0,
+      height = 0
+    let head = still(0),
+      tail = still(0),
+      size = still(0)
+    const paint = (time: number) => {
+      frame = 0
+      const dt = Math.max(0, time - last) / 1000
+      last = time
+      if (media.matches || dt > 0.5) {
+        head = tail = still(center)
+        size = still(width)
+      } else {
+        head = advance(head, center, dt, scrubSpring)
+        tail = advance(tail, center, dt, leadingEdge)
+        size = advance(size, width, dt, scrubSpring)
+      }
+      const shape = liquidShape(head.position, tail.position, size.position, height)
+      node.style.transform = 'translate3d(' + shape.left + 'px,' + top + 'px,0)'
+      node.style.width = shape.length + 'px'
+      node.style.height = height + 'px'
+      node.style.clipPath = 'path("' + shape.path + '")'
+      if (
+        head.velocity ||
+        tail.velocity ||
+        size.velocity ||
+        head.position !== center ||
+        tail.position !== center ||
+        size.position !== width
+      )
+        frame = requestAnimationFrame(paint)
+    }
+    const observer = new ResizeObserver(() => update())
+    const update = () => {
+      const active = target.current
+      if (observed !== active) {
+        if (observed) observer.unobserve(observed)
+        observed = active
+        if (active) observer.observe(active)
+      }
+      const rect = active?.getBoundingClientRect()
+      if (!rect?.width || !rect.height) {
+        node.hidden = true
+        cancelAnimationFrame(frame)
+        frame = width = 0
+        return
+      }
+      const origin = parent.getBoundingClientRect()
+      const y = rect.top - origin.top - parent.clientTop + parent.scrollTop
+      const enter = !width || Math.abs(y - top) > rect.height / 2
+      center = rect.left - origin.left - parent.clientLeft + parent.scrollLeft + rect.width / 2
+      width = rect.width + 4
+      height = rect.height
+      top = y
+      node.hidden = false
+      if (enter) {
+        head = tail = still(center)
+        size = still(width * 0.78)
+      }
+      if (!frame || enter || media.matches) {
+        cancelAnimationFrame(frame)
+        last = performance.now()
+        paint(last)
+      }
+    }
+    observer.observe(parent)
+    refresh.current = update
+    media.addEventListener('change', update)
+    return () => {
+      refresh.current = undefined
+      observer.disconnect()
+      media.removeEventListener('change', update)
+      cancelAnimationFrame(frame)
+    }
+  }, [target])
+  useLayoutEffect(() => refresh.current?.())
+  return ref
+}

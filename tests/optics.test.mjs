@@ -587,3 +587,15 @@ test('Expo lens stretches, changes direction, and settles at the measured size',
   }
   assert.deepEqual(frame, at(30, 60))
 })
+
+test('a passive text lens follows RTL words, reverses and resizes without pressure', () => {
+  let frame = at(260, 104)
+  for (let i = 0; i < 5; i++) frame = advance(frame, 175, 44, false, true, 1 / 60).frame
+  const lens = liquidShape(frame.head.position, frame.tail.position, frame.size.position, 46)
+  assert.ok(frame.head.position < frame.tail.position)
+  assert.ok(lens.tension > 0.35)
+  assert.equal(lens.scaleY, 1)
+  assert.ok(frame.size.position < 104 && frame.size.position > 44)
+  for (let i = 0; i < 60; i++) frame = advance(frame, 241, 80, false, true, 1 / 60).frame
+  assert.deepEqual(frame, at(241, 80))
+})

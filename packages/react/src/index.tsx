@@ -41,6 +41,7 @@ import { useThumb } from './switch.js'
 import { useContact } from './contact.js'
 import { track } from './input.js'
 import { useLiquid } from './liquid.js'
+export { useTextHighlight } from './liquid.js'
 import { SceneRenderer } from './renderer.js'
 export {
   defaults,

@@ -126,3 +126,9 @@ import { SegmentedControl } from '@prism-glass/native/expo'
   )}
 />
 ```
+
+### Moving text highlights
+
+On Expo, place one `TextHighlight` from `@prism-glass/native/expo` before the text in each row. Set `color` and `edge`. Pass the current word's measured rectangle as `box`. Keep the component mounted when the word changes. The rectangle uses physical coordinates from `onLayout`, including for right-to-left text.
+
+On the web, call `useTextHighlight(currentWordRef)` from `@prism-glass/react`. Attach the returned ref to an empty, absolutely positioned element at the top left of the text container. Give the layer a background, set `pointer-events: none`, and hide it from screen readers. Both renderers keep the text stationary and respect reduced motion.
