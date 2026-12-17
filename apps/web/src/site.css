@@ -214,6 +214,26 @@
   display: block;
   font-size: 31px;
 }
+.preview-scene .album {
+  padding: 16px;
+  text-align: start;
+  font-size: 13px;
+  font-weight: 500;
+  text-shadow: 0 1px 5px #0f244978;
+}
+.album > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 15px;
+  filter: drop-shadow(0 1px 3px #0f244950);
+}
+.album strong {
+  display: block;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
 .preview-scene .shortcuts {
   padding: 17px 24px 21px;
   gap: 22px;

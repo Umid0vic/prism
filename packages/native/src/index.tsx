@@ -27,8 +27,19 @@ import { ToolPress, Fold, useLiquid, Highlight, FluidItem, useScrub } from './li
 import { useSpring } from './motion.js'
 import type { Field } from './inputs.js'
 export { Slider, Switch } from './inputs.js'
-import { groupLimit, clamp, range, type RangeOptions, type ButtonVariant } from '@prism-glass/core'
 import {
+  canShareGlass,
+  groupLimit,
+  clamp,
+  range,
+  scrubTarget,
+  type GlassGroupOptions,
+  type RangeOptions,
+  type ButtonVariant,
+} from '@prism-glass/core'
+import {
+  Card,
+  type CardProps,
   InsideSurface,
   GroupGlass,
   useGroupGlass,
@@ -40,6 +51,7 @@ export {
   Glass,
   GlassScene,
   Card,
+  type CardProps,
   useInvalidateGlass,
   useReducedMotion,
   type SceneProps,
@@ -54,24 +66,35 @@ export {
 } from '@prism-glass/core'
 
 export function ButtonGroup(props: { label: string; gap?: number; children: ReactNode }) {
+  return <SurfaceGroup {...props} attract={false} />
+}
+
+export type GlassGroupProps = GlassGroupOptions & { children: ReactNode }
+
+export function GlassGroup({ gap = 8, ...props }: GlassGroupProps) {
+  return <SurfaceGroup {...props} gap={gap} attract />
+}
+
+function SurfaceGroup({ attract, ...props }: GlassGroupProps & { attract: boolean }) {
   const available = useGroupGlass()
-  const buttons = Children.toArray(props.children)
+  const items = Children.toArray(props.children)
   const shared =
     available &&
-    buttons.length >= 2 &&
-    buttons.length <= groupLimit &&
-    buttons.every(
+    items.length >= 2 &&
+    items.length <= groupLimit &&
+    items.every(
       (item) =>
-        isValidElement<ButtonProps>(item) &&
-        (item.type === Button || item.type === IconButton) &&
-        !item.props.disabled &&
-        (item.props.variant ?? 'glass') === 'glass' &&
-        (item.props.mode ?? 'liquid') === 'liquid' &&
-        item.props.material !== 'clear',
+        isValidElement<ButtonProps | CardProps>(item) &&
+        (item.type === Button || item.type === IconButton || (attract && item.type === Card)) &&
+        (!attract || !!item.props.onPress) &&
+        (attract || item.props.radius == null) &&
+        !item.props.accessibilityState?.disabled &&
+        canShareGlass(item.props),
     )
   return (
     <Group
       {...props}
+      attract={attract}
       layer={shared ? (faces, lamp) => <GroupGlass faces={faces} lamp={lamp} /> : undefined}
     />
   )
@@ -82,12 +105,16 @@ export interface ButtonProps extends Omit<PressableProps, 'children' | 'style'> 
   ref?: React.Ref<View>
   variant?: ButtonVariant
   material?: GlassProps['material']
+  radius?: number
+  optics?: GlassProps['optics']
   mode?: GlassProps['mode']
   style?: ViewProps['style']
 }
 export function Button({
   variant = 'glass',
   material,
+  radius,
+  optics,
   mode,
   children,
   style,
@@ -96,6 +123,7 @@ export function Button({
   disabled,
   ...props
 }: ButtonProps) {
+  disabled = disabled || props.accessibilityState?.disabled
   const inside = useContext(InsideSurface)
   const light = useContext(LightForm)
   const toolbar = useContext(ToolPress)
@@ -105,6 +133,7 @@ export function Button({
   const group = useContext(Grouped)
   const face: ViewProps['style'] = [
     s.button,
+    radius != null && { borderRadius: radius },
     !!group?.register && { backgroundColor: 'transparent', borderColor: 'transparent' },
     variant === 'plain' && s.plain,
     variant === 'prominent' && s.prominent,
@@ -122,7 +151,8 @@ export function Button({
           tintColor={
             variant === 'prominent' ? '#007affd9' : variant === 'destructive' ? '#dc2922de' : undefined
           }
-          radius={32}
+          radius={radius ?? 32}
+          optics={optics}
           style={StyleSheet.absoluteFill}
         />
       )}
@@ -159,6 +189,7 @@ export function Button({
         onPressOut={onPressOut}
         disabled={disabled}
         group={group}
+        radius={radius}
         face={face}
       >
         {content}
@@ -520,10 +551,10 @@ function Choices<T extends string>({
   const handlers = useScrub(
     width,
     height,
-    (x) => {
-      const edge = inset + cell / 2
-      const target = x == null ? center(index) : Math.max(edge, Math.min(width - edge, x))
-      motion.follow(target, x != null)
+    (i, x) => {
+      if (i < 0) motion.follow(center(index), 'release')
+      else if (x == null) motion.follow(center(i), 'hold')
+      else motion.follow(scrubTarget(x, center(i), cell, center(0), center(items.length - 1)), 'drag')
     },
     (x) => {
       const i = visual(Math.floor((x - inset) / cell))
@@ -542,7 +573,14 @@ function Choices<T extends string>({
         <Highlight shape={motion.shape} top={dock ? height - 8 : inset} height={h} dot={dock} />
       )}
       {items.map((item, i) => (
-        <FluidItem key={item.value} center={center(i)} width={cell} motion={motion} dock={dock}>
+        <FluidItem
+          key={item.value}
+          center={center(i)}
+          width={cell}
+          motion={motion}
+          dock={dock}
+          disabled={disabled || item.disabled}
+        >
           <Button
             variant="plain"
             disabled={disabled || item.disabled}

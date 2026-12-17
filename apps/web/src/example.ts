@@ -158,9 +158,34 @@ export function example(id: Id, platform: Platform, bg: Background, settings: Op
           : '<Progress label="Upload" value={0.65} />',
       )
       break
+    case 'glass-group': {
+      deps.add('Card')
+      text = native
+      const line = native ? 'Text' : 'span'
+      const pressed = native ? 'accessibilityState={{ selected: saved }}' : 'aria-pressed={saved}'
+      state = `const [favorites, setFavorites] = useState(['Tahoe'])
+  const albums = ['Tahoe', 'Big Sur']`
+      body = `<GlassGroup label="Photo albums" gap={8}>
+        {albums.map(name => {
+          const saved = favorites.includes(name)
+          return (
+            <Card key={name} ${label}={'Favorite ' + name} ${pressed}
+              onPress={() => setFavorites(saved
+                ? favorites.filter(item => item !== name)
+                : [...favorites, name])}
+              radius={24} style={{ width: 132, height: 112, padding: 16,
+                display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <${line} style={{ color: 'white', fontSize: 24 }}>{saved ? '♥' : '♡'}</${line}>
+              <${line} style={{ color: 'white', fontSize: 18 }}>{name}</${line}>
+            </Card>
+          )
+        })}
+      </GlassGroup>`
+      break
+    }
     case 'card':
       state = 'const [clear, setClear] = useState(false)'
-      body = `<Card ${label}="Clear glass" ${press}={() => setClear(!clear)}
+      body = `<Card ${label}="Clear glass" onPress={() => setClear(!clear)}
         material={clear ? 'clear' : 'regular'} radius={24} style={{ padding: 24 }}>
         ${wrap('22° · Lake Tahoe')}
       </Card>`

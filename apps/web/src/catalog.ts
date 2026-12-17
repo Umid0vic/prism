@@ -51,7 +51,9 @@ const action: Prop[] = [
     'Use prominent for the primary action. The default is glass.',
   ],
   ['children', 'ReactNode', 'The button label or icon.'],
-  ['onClick / onPress', '() => void', 'Action handler for web or native.'],
+  ['onPress', '() => void', 'Action handler on both platforms. Web onClick takes precedence.'],
+  ['radius', 'number', 'Override the default rounded shape in logical points.'],
+  ['optics', 'Partial<Optics>', 'Override scene settings for an individual button.'],
   ['disabled', 'boolean', 'Disables activation and dims the button.'],
 ]
 const input: Prop[] = [
@@ -75,7 +77,7 @@ export const catalog = [
     'Button',
     'Actions',
     'petal',
-    'A glass action that compresses on contact and springs back on release.',
+    'Hold the button and pull in any direction. The glass stretches and springs back on release.',
     'Use a verb for the label. For a toggle, expose its pressed state and keep the accessible label stable.',
     action,
   ),
@@ -141,10 +143,29 @@ export const catalog = [
     [
       ...surface,
       [
-        'onClick / onPress',
+        'onPress',
         '() => void',
-        'Optional action for the entire card. Give the card an accessible label.',
+        'Optional action for the entire card. The web also accepts onClick. Give the card an accessible label.',
       ],
+      ['disabled', 'boolean', 'Disable the card action.'],
+    ],
+  ),
+  entry(
+    'glass-group',
+    'Glass group',
+    'Surfaces',
+    'alps',
+    'Hold an album to join the glass. Pull away to separate the cards or tap to toggle a favorite.',
+    'Put the group in a GlassScene. For a shared rim, give each card or button an action and use the default material. Each keeps its own tap area.',
+    [
+      ['label', 'string', 'Accessible name for the group.'],
+      [
+        'direction',
+        'row | column',
+        'Arrange the controls side by side or stack them. Defaults to row.',
+      ],
+      ['gap', 'number', 'Defaults to 8. A larger gap can keep the glass apart.'],
+      ['children', 'ReactNode', 'Use two to eight enabled Card, Button or IconButton children.'],
     ],
   ),
   entry(

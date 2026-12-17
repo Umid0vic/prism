@@ -86,6 +86,9 @@
   position: relative;
   isolation: isolate;
 }
+.pg-btn:not([data-variant='plain']) {
+  min-height: 44px;
+}
 .pg-button-surface {
   position: absolute;
   inset: 0;
@@ -288,6 +291,12 @@
   width: fit-content;
   padding: 5px;
   gap: 3px;
+}
+.pg-segment {
+  padding: 3px;
+}
+.pg-segment > .pg-marker {
+  inset-block: 3px;
 }
 .pg-row > .pg-btn {
   position: relative;
@@ -598,6 +607,9 @@ html:has(.pg-dialog[open]) {
   isolation: isolate;
   overflow: hidden;
 }
+.pg-marker > .pg-rim {
+  stroke: rgb(255 255 255 / calc(0.56 + 0.44 * var(--pg-lift, 0)));
+}
 .pg-marker > canvas {
   display: block;
   visibility: hidden;
@@ -607,7 +619,7 @@ html:has(.pg-dialog[open]) {
   height: 100%;
   border-radius: inherit;
   z-index: -1;
-  opacity: 0.54;
+  opacity: calc(0.54 + 0.3 * var(--pg-lift, 0));
 }
 .pg-marker > canvas[data-ready] {
   visibility: visible;
@@ -618,6 +630,7 @@ html:has(.pg-dialog[open]) {
   inset: 0;
   border-radius: inherit;
   background: linear-gradient(160deg, #fff4, #081f3a29);
+  opacity: calc(1 - 0.42 * var(--pg-lift, 0));
   box-shadow:
     inset 0 1px 2px #fff9,
     inset 0 0 0 1px #fff3;
@@ -674,6 +687,20 @@ html:has(.pg-dialog[open]) {
   touch-action: manipulation;
   user-select: none;
 }
+.pg-card-target {
+  color: white;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pg-card-target > .pg-card {
+  pointer-events: none;
+}
+.pg-card-target[aria-disabled='true'],
+.pg-card[role='button'][aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+.pg-card-target:focus-visible,
 .pg-card[role='button']:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 3px;
@@ -1015,14 +1042,12 @@ button.pg-list:focus-visible {
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .pg-toolbar,
-  .pg-row {
+  .pg-toolbar {
     transition:
       scale 420ms cubic-bezier(0.17, 1.4, 0.32, 1),
       translate 420ms cubic-bezier(0.17, 1.4, 0.32, 1);
   }
-  .pg-toolbar:has(button:enabled:active),
-  .pg-row:has(button:enabled:active) {
+  .pg-toolbar:has(button:enabled:active) {
     translate: var(--pg-pull, 0) 0;
     scale: 1.055;
     transition-duration: 200ms;
@@ -1130,12 +1155,33 @@ button.pg-list:focus-visible {
 .pg-group > canvas[data-ready] {
   visibility: visible;
 }
+.pg-group:has(> canvas[data-ready]) > .pg-card-target > .pg-card {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+}
+.pg-group:has(> canvas[data-ready]) > .pg-card-target > .pg-card::before,
+.pg-group:has(> canvas[data-ready]) > .pg-card-target > .pg-card::after {
+  content: none;
+}
+.pg-group[data-direction='column'] > .pg-btn:is(:enabled, :disabled) {
+  touch-action: manipulation;
+}
 .pg-group:has(> canvas[data-ready]) > button > .pg-face {
   background: transparent;
 }
 .pg-group:has(> canvas[data-ready]) > button > .pg-face > .pg-button-surface,
 .pg-group:has(> canvas[data-ready]) > button > .pg-face:after {
   display: none;
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .pg-group > canvas[data-ready] {
+    visibility: hidden;
+  }
+  .pg-group:has(> canvas[data-ready]) > button > .pg-face {
+    background: #25273a;
+  }
 }
 
 .pg-dialog:is([data-expandable], [data-form]) {

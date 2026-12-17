@@ -2,7 +2,9 @@ import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native'
 import App from '../src/App'
 import {
+  Button,
   Card,
+  GlassGroup,
   Checkbox,
   Switch,
   Progress,
@@ -215,6 +217,31 @@ test('drag selection respects scrolling, cancellation and disabled items', () =>
   expect(choose.mock.calls).toEqual([['C']])
 })
 
+test('a selection preview drops stale measurements and follows only its starting finger', () => {
+  const choose = jest.fn()
+  const items = ['A', 'B', 'C'].map((value) => ({ value, label: value }))
+  render(<SegmentedControl label="Range" items={items} value="A" onChange={choose} />)
+  const row = screen.getByLabelText('Range').children[0]
+  fireEvent(row, 'layout', { nativeEvent: { layout: { width: 306, height: 50 } } })
+  const measure = jest.fn()
+  row.instance.measure.mockImplementation(measure)
+  const point = (identifier, pageX) => ({ nativeEvent: { pageX, pageY: 28, identifier } })
+  fireEvent(row, 'touchStart', point('0', 145))
+  fireEvent(row, 'touchEnd', point('0', 145))
+  fireEvent(row, 'touchStart', point('1', 140))
+  act(() => measure.mock.calls[0][0](0, 0, 306, 50, 0, 0))
+  expect(fireEvent(row, 'moveShouldSetResponderCapture', point('1', 160))).toBe(false)
+  act(() => measure.mock.calls[1][0](0, 0, 306, 50, 0, 0))
+  fireEvent(row, 'touchStart', point('2', 185))
+  fireEvent(row, 'touchEnd', point('2', 195))
+  expect(fireEvent(row, 'moveShouldSetResponderCapture', point('2', 225))).toBe(false)
+  expect(fireEvent(row, 'moveShouldSetResponderCapture', point('1', 160))).toBe(true)
+  fireEvent(row, 'responderGrant', point('1', 165))
+  fireEvent(row, 'touchCancel', point('1', 190))
+  expect(fireEvent(row, 'moveShouldSetResponderCapture', point('1', 230))).toBe(false)
+  expect(choose).not.toHaveBeenCalled()
+})
+
 test('panel controls select a sort order and require an explicit removal', () => {
   render(<App />)
   fireEvent.press(screen.getByLabelText('Panels'))
@@ -231,6 +258,59 @@ test('panel controls select a sort order and require an explicit removal', () =>
   expect(screen.getByText('June 12, 2026 · 4.2 MB')).toBeTruthy()
   fireEvent.press(screen.getByLabelText('Close'))
   expect(screen.queryByText('June 12, 2026 · 4.2 MB')).toBeNull()
+})
+
+test('grouped albums keep their own selection when a touch is canceled or a neighbor is pressed', () => {
+  render(<App />)
+  fireEvent.press(screen.getByLabelText('Panels'))
+  const first = screen.getByRole('button', { name: 'Favorite Tahoe' })
+  const second = screen.getByRole('button', { name: 'Favorite Big Sur' })
+  fireEvent(first, 'layout', { nativeEvent: { layout: { x: 0, y: 0, width: 132, height: 112 } } })
+  const touch = { identifier: '0', pageX: 80, pageY: 210, locationX: 66, locationY: 56 }
+  fireEvent(first, 'touchStart', { nativeEvent: touch })
+  fireEvent(first, 'touchMove', { nativeEvent: { ...touch, pageX: 160 } })
+  fireEvent(first, 'touchCancel', { nativeEvent: touch })
+  expect(first.props.accessibilityState.selected).toBe(true)
+  expect(second.props.accessibilityState.selected).toBe(false)
+  fireEvent.press(second)
+  expect(first.props.accessibilityState.selected).toBe(true)
+  expect(second.props.accessibilityState.selected).toBe(true)
+  fireEvent.press(first)
+  expect(first.props.accessibilityState.selected).toBe(false)
+  expect(second.props.accessibilityState.selected).toBe(true)
+})
+
+test('a glass column respects disabled cards and the independent controls of a passive card', () => {
+  const open = jest.fn()
+  const unavailable = jest.fn()
+  const refresh = jest.fn()
+  render(
+    <GlassGroup label="Albums" direction="column" gap={6}>
+      <Card accessibilityLabel="Open" onPress={open}>
+        <Text>Recents</Text>
+      </Card>
+      <Card accessibilityLabel="Archive" onPress={unavailable} disabled>
+        <Text>Older photos</Text>
+      </Card>
+      <Card>
+        <Button accessibilityLabel="Refresh" onPress={refresh}>
+          Refresh
+        </Button>
+      </Card>
+    </GlassGroup>,
+  )
+  expect(screen.getByLabelText('Albums')).toHaveStyle({ flexDirection: 'column', gap: 6 })
+  expect(screen.getAllByRole('button')).toHaveLength(3)
+  const disabled = screen.getByRole('button', { name: 'Archive' })
+  expect(disabled).toBeDisabled()
+  fireEvent.press(disabled)
+  expect(unavailable).not.toHaveBeenCalled()
+  fireEvent.press(screen.getByRole('button', { name: 'Refresh' }))
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(open).not.toHaveBeenCalled()
+  fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(refresh).toHaveBeenCalledTimes(1)
 })
 
 test('a canceled zoom gesture does not change the value', () => {

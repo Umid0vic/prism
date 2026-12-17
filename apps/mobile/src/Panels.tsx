@@ -1,9 +1,21 @@
 import { useState } from 'react'
 import { Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native'
-import { Heart, Bookmark, Star, X, Calendar, Image, Type } from 'lucide-react-native'
+import {
+  Heart,
+  Bookmark,
+  Star,
+  X,
+  Calendar,
+  Image,
+  Type,
+  MountainSnow,
+  Waves,
+} from 'lucide-react-native'
 import {
   ActionSheet,
   ButtonGroup,
+  Card,
+  GlassGroup,
   IconButton,
   Alert,
   Button,
@@ -16,6 +28,42 @@ import {
   useOverlay,
 } from '@prism-glass/native'
 import { s } from './styles'
+
+function Albums() {
+  const [favorites, setFavorites] = useState(['Tahoe'])
+  const albums = [
+    { name: 'Tahoe', photos: 24, Icon: MountainSnow },
+    { name: 'Big Sur', photos: 16, Icon: Waves },
+  ]
+  return (
+    <GlassGroup label="Photo albums" gap={8}>
+      {albums.map(({ name, photos, Icon }) => {
+        const saved = favorites.includes(name)
+        return (
+          <Card
+            key={name}
+            accessibilityLabel={'Favorite ' + name}
+            accessibilityState={{ selected: saved }}
+            radius={24}
+            style={{ width: 132, height: 112, padding: 16, justifyContent: 'space-between' }}
+            onPress={() =>
+              setFavorites(saved ? favorites.filter((item) => item !== name) : [...favorites, name])
+            }
+          >
+            <View style={s.row}>
+              <Icon size={24} color="white" />
+              <Heart size={18} color="white" fill={saved ? 'white' : 'transparent'} />
+            </View>
+            <View>
+              <Text style={[s.heading, { fontSize: 18 }]}>{name}</Text>
+              <Text style={[s.label, { fontSize: 13 }]}>{photos} photos</Text>
+            </View>
+          </Card>
+        )
+      })}
+    </GlassGroup>
+  )
+}
 
 export function Panels() {
   const menu = useOverlay('menu'),
@@ -83,6 +131,7 @@ export function Panels() {
           +
         </IconButton>
       </ButtonGroup>
+      <Albums />
       <Button {...menu.trigger}>{'Sort by ' + sort}</Button>
       <Button {...actions.trigger}>Photo actions</Button>
       {removed ? (

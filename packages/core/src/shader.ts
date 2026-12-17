@@ -7,40 +7,66 @@ void main(){
   gl_Position=vec4(p*2.-1.,0.,1.);
 }`
 const group = `uniform vec4 cells[8];
-uniform float heat[8], cellCount;
+uniform float heat[8], radii[8], cellCount;
 
-// Blend the two closest capsule fields. The derivative of the smooth
-// maximum also gives the weights for the normal and the optical center.
-vec3 groupField(vec2 p, inout vec2 mid, inout vec2 q, inout float glow){
+// Rank the nearest two rounded rectangles with a cheap distance test.
+// Only their corners need the continuous curvature of the full profile.
+vec3 groupField(vec2 p, inout vec2 mid, inout vec2 q, inout float glow, inout float curve){
   vec3 a=vec3(0.,0.,-100000.), b=a;
   vec4 first=vec4(0.), second=first;
-  float hot=0., warm=0.;
+  float hot=0., warm=0., ra=0., rb=0.;
   for(int i=0;i<8;i++){
     vec4 box=cells[i];
     if(float(i)<cellCount && box.z>0.){
-      float r=min(box.z,box.w);
-      vec2 arm=box.zw-r;
+      float r=clamp(radii[i],0.,min(box.z,box.w));
       vec2 v=p-box.xy;
-      v-=clamp(v,-arm,arm);
-      float len=length(v);
-      vec3 field=vec3(v/max(.001,len),r-len);
+      vec2 edge=abs(v)-box.zw+r;
+      vec2 outer=max(edge,vec2(0.));
+      float len=length(outer);
+      vec3 field=vec3(sign(v)*outer/max(.001,len),r-len-min(0.,max(edge.x,edge.y)));
       if(field.z>a.z){
-        b=a; second=first; warm=hot;
-        a=field; first=box; hot=heat[i];
+        b=a; second=first; warm=hot; rb=ra;
+        a=field; first=box; hot=heat[i]; ra=r;
       }else if(field.z>b.z){
-        b=field; second=box; warm=heat[i];
+        b=field; second=box; warm=heat[i]; rb=r;
       }
     }
   }
-  // Heat below the press threshold (hover or passive motion) cannot
-  // fuse a second pair. At half weight the extra depth is k/4.
-  float k=max(.001,min(20.,min(first.w,second.w))*smoothstep(.59,1.,max(hot,warm)));
-  float t=max(0.,.5-.5*(a.z-b.z)/k);
+  float sa=min(first.z,first.w), sb=min(second.z,second.w);
+  if(ra<sa) a=profile(p-first.xy,first.zw,ra);
+  // Fade surface tension as the faces pull apart. Use the actual gap
+  // here because the curved profile only approximates distance outside.
+  vec2 gap=abs(first.xy-second.xy)-first.zw-second.zw;
+  float reach=min(22.,min(sa,sb))*smoothstep(.59,1.,max(hot,warm));
+  reach*=1.-smoothstep(10.,12.,max(gap.x,gap.y));
+  if(reach<=0. || b.z< -reach-1.){
+    mid=first.zw;
+    q=p-first.xy;
+    glow=hot;
+    curve=ra;
+    return a;
+  }
+  if(rb<sb) b=profile(p-second.xy,second.zw,rb);
+
+  // Taper the bridge along the shared edge. Even long, flat edges meet
+  // at one point first. Hover and passive neighbors cannot fuse a pair.
+  vec2 tangent=gap.x>gap.y ? vec2(0.,1.) : vec2(1.,0.);
+  float lo=dot(max(first.xy-first.zw,second.xy-second.zw),tangent);
+  float hi=dot(min(first.xy+first.zw,second.xy+second.zw),tangent);
+  float halfSpan=max(1.,(hi-lo)*.5);
+  float offset=(dot(p,tangent)-(lo+hi)*.5)/halfSpan;
+  float taper=max(0.,1.-offset*offset);
+  float k=max(.001,reach*taper*taper);
+  float t=clamp(.5-.5*(a.z-b.z)/k,0.,1.);
   vec4 optical=mix(first,second,t);
   mid=optical.zw;
   q=p-optical.xy;
   glow=mix(hot,warm,t);
-  vec2 n=mix(a.xy,b.xy,t);
+  curve=mix(ra,rb,t);
+  // Include the derivative of the taper in the normal so highlights
+  // travel around the neck when the two silhouettes become one.
+  float slope=4.*reach*offset*taper/halfSpan;
+  vec2 n=mix(a.xy,b.xy,t)+tangent*slope*t*(1.-t);
   return vec3(n/max(.55,length(n)),mix(a.z,b.z,t)+k*t*(1.-t));
 }
 `
@@ -84,8 +110,8 @@ float luma(vec3 c){ return dot(c,vec3(.2126,.7152,.0722)); }
 // Smooth fillet. Extend the tangent into the straight side and let curvature
 // go to zero at the join. Keep the circular limit for round buttons.
 // The gradient gives the normal and converts implicit distance to points.
-vec3 profile(vec2 q,vec2 mid){
-  float r=max(corner,.01);
+vec3 profile(vec2 q,vec2 mid,float curve){
+  float r=max(curve,.01);
   vec2 reach=min(mid,vec2(1.40*r));
   vec2 power=2.+1.06*smoothstep(vec2(1.),vec2(1.50),mid/r);
   vec2 v=max(vec2(0.),1.+(abs(q)-mid)/reach);
@@ -114,10 +140,10 @@ vec4 lens(vec2 p){
   vec2 mid=extent*.5;
 
   vec2 q=p-mid;
-  float glow=contact;
+  float glow=contact, curve=corner;
   vec3 field;
-  ${row ? 'if(cellCount>0.) field=groupField(p,mid,q,glow); else' : ''}
-  field=profile(q,mid);
+  ${row ? 'if(cellCount>0.) field=groupField(p,mid,q,glow,curve); else' : ''}
+  field=profile(q,mid,curve);
   float size=min(mid.x,mid.y);
   float mask=smoothstep(-.40,.40,field.z);
   if(mask<=0.) return vec4(0.);
@@ -127,14 +153,20 @@ vec4 lens(vec2 p){
   vec2 center=origin+(p-q);
   vec2 local=world(q);
   vec2 L=lamp-(p-q)-local;
-  float nearLight=exp(-length(L)/max(38.,size*.85));
-  float lift=glow*(.38+.62*nearLight);
+  // Use the contact spring as a propagation clock. Light starts under
+  // the finger and reaches the rim as the face lifts. No idle animation.
+  glow=clamp(glow,0.,1.);
+  float distanceToLight=length(L);
+  float nearLight=exp(-distanceToLight/max(38.,size*.85));
+  float spread=max(30.,size)*(.4+1.15*glow);
+  float pool=glow*(1.-smoothstep(.25,1.35,distanceToLight/spread));
+  float lift=glow*(.26+.48*nearLight)+.26*pool;
   float scale=smoothstep(14.,156.,size);
 
   // The face has a shallow curvature. A steeper meniscus at the edge
   // can send a ray past the optical axis. Its tangential component turns
   // a straight horizon back on itself even at the ends of a capsule.
-  float radius=min(size,max(corner,3.));
+  float radius=min(size,max(curve,3.));
   float band=min(176.,radius*(.37+.63*depth));
   float shoulder=max(0.,1.-d/max(.01,band));
   float sine=min(.99999,shoulder*shoulder*(.24+.76*shoulder));
@@ -166,7 +198,8 @@ vec4 lens(vec2 p){
   float detail=abs(y-luma(environment));
   // Retain the tonal range of a clear lens. The extra compression
   // is for a scattering layer with controls over it.
-  float density=automatic*(.72+.28*smoothstep(0.,6.,haze))*(1.-smoothstep(.15,.9,shoulder));
+  // Keep the readable plateau close to the rim on large, rounded cards.
+  float density=automatic*(.72+.28*smoothstep(0.,6.,haze))*(1.-smoothstep(.15+.3*scale,.9,shoulder));
   float attenuation=(.46*smoothstep(.27,.98,y)+.12*detail)*density;
   color*=1.-attenuation;
   color+=density*vec3(.022,.026,.034)*(1.-y);
@@ -174,8 +207,12 @@ vec4 lens(vec2 p){
   if(shine<=0.)return vec4(clamp(color,0.,1.)*mask,mask);
 
   float exposure=shine*(1.+.26*lift);
-  float halo=exposure*(.080+.13*glow)*nearLight*nearLight*(1.-.52*scale);
-  if(d>=max(band,12.)${row ? ' && cellCount<=0.' : ''})
+  // Independent of the lamp, a small part of the spring's energy lights
+  // the entire face. This also covers keyboard presses and nearby faces.
+  float halo=exposure*((.080+.035*glow)*nearLight*nearLight+.07*(pool+glow))*(1.-.42*scale);
+  // Preserve contrast under labels, including those on neighboring faces.
+  halo*=1.-automatic*smoothstep(.22,.56,luma(color));
+  if(d>=max(band,12.))
     return vec4(clamp(color+halo,0.,1.)*mask,mask);
 
   // Use the opposite part of the actual scene as the environment reflected
@@ -190,7 +227,7 @@ vec4 lens(vec2 p){
 
   // A pair of opposing soft lights and a moving highlight. Tight lobe
   // at grazing incidence, broad low-energy spill just under the surface.
-  vec2 pointer=L/max(length(L),.01);
+  vec2 pointer=L/max(distanceToLight,.01);
   vec2 key=normalize(vec2(-.73,-.69)+pointer*(.23+.46*nearLight));
   float alignment=dot(normal,key);
   float spec=pow(min(1.,abs(alignment)),4.);
@@ -202,15 +239,12 @@ vec4 lens(vec2 p){
   color*=1.-exposure*shadow*(.26*line+.048*sine);
   color=mix(color,vec3(.98,.99,1.),clamp(exposure*energy*(line+.47*rim),0.,1.));
   color+=halo+exposure*vec3(.78,.89,1.)*sine*(.105*spec+.14*spot+.024+.038*abs(normal.x));
-  ${
-    row
-      ? `if(cellCount>0.){
-    color=mix(color,vec3(1.),.06+.20*glow);
-    // Keep white glyphs legible on a bright scene without flattening the rim.
-    color*=1.-automatic*(1.-line)*.32*smoothstep(.32,.90,luma(color));
-  }`
-      : ''
-  }
+  // A second reflection travels just inside the rim. It concentrates on
+  // the edge facing the finger and follows the joined normal at a bridge.
+  float focus=max(0.,-dot(normal,pointer));
+  float ridge=1.-smoothstep(0.,1.6+scale,abs(d-1.1-1.8*lift));
+  float glint=exposure*ridge*focus*focus*(.32*lift*nearLight+.09*pool);
+  color+=glint*mix(vec3(1.),reflected,.28)*(1.-color);
   return vec4(clamp(color,0.,1.)*mask,mask);
 }
 `

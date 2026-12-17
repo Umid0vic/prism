@@ -24,6 +24,8 @@ import { createPortal } from 'react-dom'
 import {
   defaults,
   groupLimit,
+  canShareGlass,
+  type GlassGroupOptions,
   optics,
   materialOptics,
   type Material,
@@ -290,57 +292,110 @@ export function Glass({
     </div>
   )
 }
-export function Card({ ref: external, ...props }: SurfaceProps) {
-  const { scene } = useContext(Context)
-  const active = !!props.onClick && String(props['aria-disabled']) !== 'true'
-  const ref = useContact<HTMLDivElement>(active && 'card', scene)
-  useImperativeHandle(external, () => ref.current!, [])
+export type CardProps = SurfaceProps & { onPress?: () => void; disabled?: boolean }
+export function Card({
+  ref: external,
+  onClick,
+  onPress,
+  disabled,
+  className,
+  children,
+  radius = 24,
+  style,
+  mode,
+  optics,
+  material,
+  tilt,
+  sampleAt,
+  ...props
+}: CardProps) {
+  const context = useContext(Context)
+  const grouped = useContext(Grouped)
+  const action = onClick ?? onPress
+  const inactive = !!disabled || String(props['aria-disabled']) === 'true'
+  const active = !!action && !inactive
+  const ref = useContact<HTMLDivElement>(active && !grouped && 'card', context.scene)
+  useImperativeHandle(external, () => ref.current!, [!!grouped && !!action])
+  const target: Div = {
+    role: action ? 'button' : undefined,
+    tabIndex: active ? 0 : undefined,
+    ...props,
+    ref,
+    'aria-disabled': disabled || props['aria-disabled'],
+    onClick: active ? action : undefined,
+    onKeyDown(e) {
+      props.onKeyDown?.(e)
+      if (!active || e.defaultPrevented || e.target !== e.currentTarget) return
+      if (e.key === ' ') e.preventDefault()
+      if (e.key === 'Enter' && !e.repeat) e.currentTarget.click()
+    },
+    onKeyUp(e) {
+      props.onKeyUp?.(e)
+      if (active && !e.defaultPrevented && e.target === e.currentTarget && e.key === ' ')
+        e.currentTarget.click()
+    },
+  }
+  const face = {
+    radius,
+    style,
+    mode,
+    optics,
+    material,
+    tilt,
+    sampleAt,
+    className: 'pg-card ' + (className ?? ''),
+    children: grouped ? <Grouped.Provider value={false}>{children}</Grouped.Provider> : children,
+  }
+  if (!grouped || !action) return <Glass {...target} {...face} />
   return (
-    <Glass
-      ref={ref}
-      role={props.onClick ? 'button' : undefined}
-      tabIndex={active ? 0 : undefined}
-      {...props}
-      onClick={active ? props.onClick : undefined}
-      onKeyDown={(e) => {
-        props.onKeyDown?.(e)
-        if (!active || e.defaultPrevented || e.target !== e.currentTarget) return
-        if (e.key === ' ') e.preventDefault()
-        if (e.key === 'Enter' && !e.repeat) e.currentTarget.click()
-      }}
-      onKeyUp={(e) => {
-        props.onKeyUp?.(e)
-        if (active && !e.defaultPrevented && e.target === e.currentTarget && e.key === ' ')
-          e.currentTarget.click()
-      }}
-      className={'pg-card ' + (props.className ?? '')}
-    />
+    <div {...target} className="pg-card-target" style={{ borderRadius: radius }}>
+      <Context.Provider value={grouped === 'shared' ? { ...context, inside: true } : context}>
+        <Glass {...face} data-pg-face={radius} />
+      </Context.Provider>
+    </div>
   )
 }
-export function ButtonGroup(props: { label: string; gap?: number; children: ReactNode }) {
+
+export type GlassGroupProps = GlassGroupOptions & { children: ReactNode }
+export function GlassGroup({ gap = 8, ...props }: GlassGroupProps) {
+  return <ConnectedGroup {...props} gap={gap} attract />
+}
+export function ButtonGroup(props: Omit<GlassGroupProps, 'direction'>) {
+  return <ConnectedGroup {...props} attract={false} />
+}
+function ConnectedGroup(props: GlassGroupProps & { attract: boolean }) {
   const { scene, settings, inside } = useContext(Context)
-  const buttons = Children.toArray(props.children)
+  const items = Children.toArray(props.children)
   const shared =
     scene &&
     !inside &&
-    buttons.length >= 2 &&
-    buttons.length <= groupLimit &&
-    buttons.every(
-      (item) =>
-        isValidElement<ButtonProps>(item) &&
+    items.length >= 2 &&
+    items.length <= groupLimit &&
+    items.every((item) => {
+      if (
+        !isValidElement<CardProps | ButtonProps>(item) ||
+        !canShareGlass(item.props) ||
+        String(item.props['aria-disabled']) === 'true'
+      )
+        return false
+      if (props.attract && !item.props.onClick && !item.props.onPress) return false
+      if (item.type === Card) return props.attract
+      return (
         (item.type === Button || item.type === IconButton) &&
-        !item.props.disabled &&
-        (item.props.variant ?? 'glass') === 'glass' &&
-        (item.props.mode ?? 'liquid') === 'liquid' &&
-        item.props.material !== 'clear' &&
-        !item.props.optics &&
-        item.props.radius == null,
-    )
+        (props.attract || item.props.radius == null)
+      )
+    })
   return <Group {...props} scene={scene} settings={shared ? settings : undefined} />
 }
-export type ButtonProps = ComponentProps<'button'> & GlassOptions & { variant?: ButtonVariant }
+export type ButtonProps = ComponentProps<'button'> &
+  GlassOptions & {
+    variant?: ButtonVariant
+    onPress?: () => void
+  }
 export function Button({
   variant = 'glass',
+  onClick,
+  onPress,
   material,
   className = '',
   children,
@@ -377,12 +432,19 @@ export function Button({
     <button
       type="button"
       data-variant={variant}
+      onClick={onClick ?? onPress}
       className={'pg-btn ' + className}
       style={inside ? style : { borderRadius: radius, ...style }}
       {...props}
       ref={ref}
     >
-      {grouped ? <span className="pg-face">{content}</span> : content}
+      {grouped ? (
+        <span className="pg-face" data-pg-face={radius}>
+          {content}
+        </span>
+      ) : (
+        content
+      )}
     </button>
   )
 }

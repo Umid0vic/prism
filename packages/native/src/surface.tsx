@@ -1,6 +1,6 @@
 import { useSharedValue, useDerivedValue, type SharedValue } from 'react-native-reanimated'
 import { prepareLevels } from './pyramid.js'
-import { SingleFace, Lamp, type FaceSignal } from './group.js'
+import { SingleFace, ButtonFace, Grouped, Lamp, type FaceSignal } from './group.js'
 import {
   createContext,
   useCallback,
@@ -434,25 +434,50 @@ function Surface({
     </Container>
   )
 }
-export function Card({ onPress, ...props }: GlassProps & { onPress?: () => void }) {
+export type CardProps = GlassProps & { onPress?: () => void; disabled?: boolean }
+
+export function Card({ onPress, disabled, radius = 24, ...props }: CardProps) {
+  const group = useContext(Grouped)
+  const action = {
+    accessibilityLabel: props.accessibilityLabel,
+    accessibilityState: props.accessibilityState,
+    disabled: disabled || props.accessibilityState?.disabled,
+    onPress,
+  }
+  if (onPress && group?.attract && group.register) {
+    // The group draws this card's rim. Only the content moves above it.
+    const { optics, material, mode, sampleAt, tintColor, blurTarget, ...view } = props
+    return (
+      <ButtonFace {...action} group={group} radius={radius} face={undefined}>
+        <InsideSurface.Provider value={true}>
+          <View
+            {...view}
+            accessible={false}
+            accessibilityLabel={undefined}
+            style={[{ borderRadius: radius, overflow: 'hidden' }, view.style]}
+          />
+        </InsideSurface.Provider>
+      </ButtonFace>
+    )
+  }
   const card = (
     <Glass
       {...props}
+      radius={radius}
       accessible={onPress ? false : props.accessible}
       accessibilityLabel={onPress ? undefined : props.accessibilityLabel}
       style={[{ boxShadow: '0 10px 24px -8px rgba(4,10,26,0.28)' }, props.style]}
     />
   )
-  if (!onPress) return card
+  if (!onPress) return <Grouped.Provider value={null}>{card}</Grouped.Provider>
+  if (group?.attract)
+    return (
+      <ButtonFace {...action} group={group} radius={radius} face={undefined}>
+        {card}
+      </ButtonFace>
+    )
   return (
-    <SingleFace
-      single="card"
-      face={undefined}
-      accessibilityLabel={props.accessibilityLabel}
-      accessibilityState={props.accessibilityState}
-      disabled={props.accessibilityState?.disabled}
-      onPress={onPress}
-    >
+    <SingleFace {...action} single="card" face={undefined}>
       {card}
     </SingleFace>
   )

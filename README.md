@@ -2,7 +2,7 @@
 <p align="center">
   <strong>Liquid glass components for React and React Native</strong><br>
   <a href="https://prism.osmans.app">Live demo</a> ·
-  <a href="https://prism.osmans.app/components">27 components</a> ·
+  <a href="https://prism.osmans.app/components">28 components</a> ·
   <a href="https://prism.osmans.app/docs">Documentation</a> ·
   <a href="https://prism.osmans.app/playground">Playground</a>
 </p>
@@ -11,6 +11,9 @@
 
 Press the heart in the [icon example](https://prism.osmans.app/docs/icon-button). The glass joins the bookmark.
 Try the [button group](https://prism.osmans.app/docs/button-group). Hold the center button and drag toward a neighbor.
+
+In the local demo, open **Components → Glass group**. Hold an album to draw the two cards together.
+Drag away to separate them, or tap to toggle a favorite. Try the same gesture in **Panels** in the Expo app.
 
 Drag the lens across the horizon in the [lens study](https://prism.osmans.app/lens).
 Set blur to zero. The horizon still bends at the edge of the glass.
@@ -64,6 +67,24 @@ export function Summit() {
 
 The lens samples the image in `src`. Use a local image or a server that permits cross-origin access.
 If WebGL 2 is unavailable, Prism uses CSS blur and tint.
+
+## Connect cards and buttons
+
+Inside a `GlassScene`, wrap related actions in a `GlassGroup`. Import `Card`, `Button` and `GlassGroup`
+from the Prism package for your platform. The same `onPress` handler works on both.
+
+```tsx
+<GlassGroup label="Album actions">
+  <Card radius={24} onPress={openAlbum} style={{ padding: 18 }}>
+    <AlbumTitle />
+  </Card>
+  <Button onPress={saveAlbum}>Save</Button>
+</GlassGroup>
+```
+
+Supply your own `AlbumTitle` with a readable label and your two handlers.
+Use `direction="column"` to stack the actions. See [connected cards](docs/guide.md#connected-cards)
+for the spacing, rendering limits, and keyboard behavior.
 
 ## Explore the source
 

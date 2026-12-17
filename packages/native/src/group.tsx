@@ -28,6 +28,7 @@ import {
   contactPose,
   buttonResponse,
   groupInset,
+  type GlassGroupOptions,
   type GlassFace,
   type ButtonContact,
 } from '@prism-glass/core'
@@ -38,6 +39,7 @@ export const Lamp = createContext<SharedValue<Point | null> | null>(null)
 type Contact = ButtonContact & { x: number; y: number }
 export type FaceSignal = SharedValue<GlassFace>
 type GroupState = {
+  attract?: boolean
   register?: (signal: FaceSignal) => () => void
   touch: SharedValue<Contact | null>
   owner: { current: string | null }
@@ -46,11 +48,12 @@ export const Grouped = createContext<GroupState | null>(null)
 export function Group({
   label,
   gap = 12,
+  direction = 'row',
+  attract = false,
   children,
   layer,
-}: {
-  label: string
-  gap?: number
+}: GlassGroupOptions & {
+  attract?: boolean
   children: ReactNode
   layer?: (faces: FaceSignal[], lamp: SharedValue<Point | null>) => ReactNode
 }) {
@@ -64,8 +67,8 @@ export function Group({
   }, [])
   const shared = !!layer
   const group = useMemo(
-    () => ({ touch, owner, register: shared ? register : undefined }),
-    [touch, shared, register],
+    () => ({ touch, owner, attract, register: shared ? register : undefined }),
+    [touch, shared, register, attract],
   )
   const lamp = useDerivedValue(() => {
     const p = touch.value
@@ -75,7 +78,7 @@ export function Group({
     <View
       accessibilityLabel={label}
       accessible={false}
-      style={{ flexDirection: 'row', gap, alignItems: 'center', alignSelf: 'center' }}
+      style={{ flexDirection: direction, gap, alignItems: 'center', alignSelf: 'center' }}
     >
       {faces.length > 0 && layer?.(faces, lamp)}
       <Grouped.Provider value={group}>{children}</Grouped.Provider>
@@ -93,6 +96,7 @@ export function SingleFace(props: Omit<React.ComponentProps<typeof ButtonFace>, 
 export function ButtonFace({
   single,
   group,
+  radius,
   face,
   children,
   disabled,
@@ -104,12 +108,13 @@ export function ButtonFace({
   ...props
 }: PressableProps & {
   group: GroupState
+  radius?: number
   single?: 'card' | 'button'
   face: ViewProps['style']
   children: ReactNode
   ref?: React.Ref<View>
 }) {
-  const { touch, owner } = group
+  const { touch, owner, attract } = group
   const reduced = useReducedMotion()
   const cell = useSharedValue<LayoutRectangle>({ x: 0, y: 0, width: 0, height: 0 })
   const rect = useRef<LayoutRectangle | null>(null)
@@ -152,7 +157,7 @@ export function ButtonFace({
     const p = inactive ? null : touch.value
     return single && p
       ? contactPose(cell.value.width, p.dx, p.dy, true, single === 'card')
-      : buttonResponse(cell.value, p)
+      : buttonResponse(cell.value, p, attract)
   })
   const position = useDerivedValue(() => {
     const { x, y, sx, sy, light } = response.value
@@ -160,7 +165,7 @@ export function ButtonFace({
       ? [0, 0, 1, 1, 0]
       : withSpring([x, y, sx, sy, light], { stiffness: 480, damping: 32, mass: 1 })
   })
-  const geometry = useDerivedValue(() => {
+  const geometry = useDerivedValue<GlassFace>(() => {
     const [dx = 0, dy = 0, sx = 1, sy = 1, light = 0] = position.value
     const { x, y, width, height } = cell.value
     return {
@@ -168,6 +173,7 @@ export function ButtonFace({
       y: y + groupInset + dy + (height * (1 - sy)) / 2,
       width: width * sx,
       height: height * sy,
+      radius: radius ?? 999,
       light,
     }
   })
@@ -180,11 +186,12 @@ export function ButtonFace({
     const p = touch.value
     return !p || !response.value.light
       ? null
-      : { x: p.x - cell.value.x, y: p.y - cell.value.y, contact: response.value.light }
+      : { x: p.x - cell.value.x, y: p.y - cell.value.y, contact: position.value[4] ?? 0 }
   })
   const glow = useAnimatedStyle(() => ({ opacity: (position.value[4] ?? 0) * 0.13 }))
   return (
     <Pressable
+      pressRetentionOffset={attract ? 0 : undefined}
       {...props}
       disabled={disabled}
       accessibilityRole={props.accessibilityRole ?? 'button'}
@@ -215,7 +222,11 @@ export function ButtonFace({
         </Lamp.Provider>
         {!single && !group.register && (
           <Animated.View
-            style={[StyleSheet.absoluteFill, { borderRadius: 32, backgroundColor: 'white' }, glow]}
+            style={[
+              StyleSheet.absoluteFill,
+              { borderRadius: radius ?? 32, backgroundColor: 'white' },
+              glow,
+            ]}
           />
         )}
       </Animated.View>

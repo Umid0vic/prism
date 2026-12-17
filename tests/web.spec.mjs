@@ -1,5 +1,11 @@
 import { fragment, vertex } from '@prism-glass/core'
-import { bands, checkTransmission, parameters } from './transmission.mjs'
+import {
+  bands,
+  transmissionFrames,
+  checkTransmission,
+  contactFrames,
+  checkContact,
+} from './transmission.mjs'
 import { test, expect } from '@playwright/test'
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
 const ready = (page) => page.locator('.widget canvas[data-ready]')
@@ -175,7 +181,7 @@ test('catalog filters, compact navigation and page links work on mobile', async 
   await page.goto('/')
   await click(page, 'Menu')
   await page.getByRole('link', { name: 'Components', exact: true }).click()
-  await expect(page.locator('.example-tile')).toHaveCount(27)
+  await expect(page.locator('.example-tile')).toHaveCount(28)
   await click(page, 'Overlays')
   await expect(page.locator('.example-tile')).toHaveCount(6)
   await click(page, 'Open sheet')
@@ -452,6 +458,40 @@ test('the tab lens stretches through intermediate frames, reverses and respects 
   await expect(lens).toHaveCSS('clip-path', 'none')
 })
 
+test('a held segment previews without committing and retracts when canceled', async ({ page }) => {
+  await page.goto('/docs/segmented-control')
+  const row = page.getByRole('group', { name: 'Period' })
+  await row.scrollIntoViewIfNeeded()
+  const lens = row.locator('.pg-marker')
+  const week = row.getByRole('button', { name: 'Week' })
+  const day = row.getByRole('button', { name: 'Day' })
+  await expect(lens).toBeVisible()
+  const rest = await lens.boundingBox()
+  const target = await day.boundingBox()
+  const center = target.x + target.width / 2
+  await page.mouse.move(center, target.y + target.height / 2)
+  await page.mouse.down()
+  await expect.poll(async () => (await lens.boundingBox()).height).toBeGreaterThan(rest.height + 2)
+  await expect.poll(async () => {
+    const box = await lens.boundingBox()
+    return Math.abs(box.x + box.width / 2 - center)
+  }).toBeLessThan(1)
+  await expect(week).toHaveAttribute('aria-pressed', 'true')
+  expect(await week.evaluate((el) => parseFloat(el.style.translate))).toBeLessThan(0)
+  await page.mouse.move(center, target.y - 30)
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs((await lens.boundingBox()).x - rest.x)).toBeLessThan(1)
+  await expect(week).toHaveCSS('translate', 'none')
+  await expect(week).toHaveAttribute('aria-pressed', 'true')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.mouse.move(center, target.y + target.height / 2)
+  await page.mouse.down()
+  expect((await lens.boundingBox()).height).toBeCloseTo(rest.height)
+  await expect(week).toHaveCSS('translate', 'none')
+  await page.mouse.up()
+  await expect(day).toHaveAttribute('aria-pressed', 'true')
+})
+
 test('drag across segments to preview, commit once on release and cancel outside', async ({ page }) => {
   await page.goto('/docs/segmented-control')
   const row = page.getByRole('group', { name: 'Period' })
@@ -585,6 +625,71 @@ test('sheet reverses mid-flight, then scrolls content independently of its handl
     }),
   ).toBe(500)
   expect(await grip.boundingBox()).toEqual(before)
+})
+
+test.describe('GlassGroup', () => {
+  test.use({ hasTouch: true })
+
+  test('cards join and separate while their actions and hit targets stay independent', async ({
+    page,
+  }) => {
+    await page.goto('/docs/glass-group')
+    const group = page.getByRole('group', { name: 'Photo albums' })
+    const first = group.getByRole('button', { name: 'Favorite Tahoe' })
+    const second = group.getByRole('button', { name: 'Favorite Big Sur' })
+    await group.scrollIntoViewIfNeeded()
+    const canvas = group.locator('canvas[data-ready]')
+    await expect(canvas).toHaveCount(1)
+    // The two equally sized cards straddle the center of the padded canvas.
+    const bridge = () =>
+      canvas.evaluate((c) => c.getContext('2d').getImageData(c.width / 2, c.height / 2, 1, 1).data[3])
+    expect(await bridge()).toBe(0)
+    const a = await first.boundingBox()
+    const b = await second.boundingBox()
+    const touch = {
+      pointerType: 'touch',
+      pointerId: 7,
+      isPrimary: true,
+      clientX: a.x + a.width / 2,
+      clientY: a.y + a.height / 2,
+      button: 0,
+    }
+    await first.dispatchEvent('pointerdown', touch)
+    await expect.poll(bridge).toBe(255)
+    await expect
+      .poll(async () => (await second.locator('.pg-card').boundingBox()).x)
+      .toBeLessThan(b.x - 1)
+    expect(await first.boundingBox()).toEqual(a)
+    expect(await second.boundingBox()).toEqual(b)
+    await first.dispatchEvent('pointermove', { ...touch, clientX: a.x - 48 })
+    await expect.poll(bridge).toBe(0)
+    await first.dispatchEvent('pointermove', touch)
+    await expect.poll(bridge).toBe(255)
+    await first.dispatchEvent('pointercancel', touch)
+    await expect.poll(bridge).toBe(0)
+    await expect(first).toHaveAttribute('aria-pressed', 'true')
+
+    await first.tap()
+    await expect(first).toHaveAttribute('aria-pressed', 'false')
+    await expect(second).toHaveAttribute('aria-pressed', 'false')
+    await first.press('ArrowRight')
+    await expect(second).toBeFocused()
+    await page.keyboard.down('Space')
+    await expect.poll(bridge).toBe(255)
+    await page.keyboard.up('Space')
+    await expect(second).toHaveAttribute('aria-pressed', 'true')
+    await expect(first).toHaveAttribute('aria-pressed', 'false')
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(bridge).toBe(0)
+    await page.keyboard.down('Space')
+    await frame(page)
+    await expect(first.locator('.pg-card')).toHaveCSS('transform', 'none')
+    await expect(second.locator('.pg-card')).toHaveCSS('transform', 'none')
+    expect(await bridge()).toBe(0)
+    await page.keyboard.up('Space')
+    await expect(second).toHaveAttribute('aria-pressed', 'false')
+  })
 })
 
 test('button group separates visual faces and keeps hit targets stable', async ({ page }) => {
@@ -961,10 +1066,8 @@ for (const kind of ['sheet', 'dialog']) {
   })
 }
 
-test('WebGL removes repeated detail and preserves color and position during a pull', async ({
-  page,
-}) => {
-  const result = await page.evaluate(
+function webglStrip(page, frames) {
+  return page.evaluate(
     ({ vertex, fragment, source, frames }) => {
       const canvas = document.createElement('canvas')
       canvas.width = 160
@@ -1003,6 +1106,8 @@ test('WebGL removes repeated detail and preserves color and position during a pu
         for (const [key, value] of Object.entries({ ...values, sceneSize: values.span })) {
           const location = gl.getUniformLocation(program, key)
           if (typeof value === 'number') gl.uniform1f(location, value)
+          else if (key === 'cells') gl.uniform4fv(location, value)
+          else if (key === 'heat' || key === 'radii') gl.uniform1fv(location, value)
           else gl.uniform2fv(location, value)
         }
         gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -1017,10 +1122,19 @@ test('WebGL removes repeated detail and preserves color and position during a pu
       vertex,
       fragment,
       source: Array.from(bands()),
-      frames: [parameters(0, 16), parameters(1.5, 16), parameters(20, 16), parameters(20, 0)],
+      frames,
     },
   )
-  checkTransmission(result)
+}
+
+test('WebGL removes repeated detail and preserves color and position during a pull', async ({
+  page,
+}) => {
+  checkTransmission(await webglStrip(page, transmissionFrames()))
+})
+
+test('WebGL lights the joined edges of cards with independent corner radii', async ({ page }) => {
+  checkContact(await webglStrip(page, contactFrames()))
 })
 
 test('quick taps draw a pulse and held buttons follow the pointer until cancellation', async ({

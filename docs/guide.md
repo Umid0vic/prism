@@ -36,7 +36,7 @@ Choose **Inspect** in the header, then select a highlighted control. Inspect rea
 | Path                  | Contents                                                                                                      |
 | --------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `/lens`               | Drag a continuous lens across a sharp horizon. Isolate blur, refraction, reflections and foreground controls. |
-| `/components`         | Filterable catalog of 27 live React examples                                                                  |
+| `/components`         | Filterable catalog of 28 live React examples                                                                  |
 | `/docs`               | Installation instructions and local npm archives for both platforms                                           |
 | `/docs/optics`        | Optical settings, defaults and fallbacks                                                                      |
 | `/docs/accessibility` | Motion, contrast, keyboard and screen reader guidance                                                         |
@@ -135,7 +135,7 @@ export function Example() {
 
 | Group      | Exports and usage                                                                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Surfaces   | `GlassScene`, `Glass`, `Card`. Use `radius`, `optics`, `mode` and optional `sampleAt={[x,y]}` on surfaces. The sample is a top-left position in viewport coordinates on web and scene coordinates on native.       |
+| Surfaces   | `GlassScene`, `Glass`, `Card`, `GlassGroup`. Use `radius`, `optics`, `mode` and optional `sampleAt={[x,y]}` on individual surfaces. The sample is a top-left position in viewport coordinates on web and scene coordinates on native. |
 | Actions    | `ButtonGroup`, `Button`, `IconButton`. Supply `aria-label` on web and `accessibilityLabel` on native for an icon-only action.                                                                                                     |
 | Input      | `Checkbox`, `Slider`, `Switch`, `TextField`. The slider and switch accept a label and an `onChange` callback with the next value. The web switch uses `checked`, native uses `value`. Text fields accept platform input props. |
 | Navigation | `SegmentedControl`, `TabBar`, `Dock`. Pass `label`, `value`, `onChange` and `items` with unique string values, labels and optional icons. Selection is controlled.                                                 |
@@ -149,8 +149,45 @@ A group moves adjacent buttons and keeps each hit area in place.
 On the web, use the arrow keys, Home or End to move between controls.
 In a tab bar, dock or segmented control, the same keys change the selection.
 
-A card with one action accepts `onClick` on the web or `onPress` on native.
+A card or button with one action accepts `onPress` on both platforms. Web `onClick` takes precedence if both are supplied.
 Give the card an accessible name. For a card with separate controls, omit the card action.
+
+### Connected cards
+
+Open `/docs/glass-group` locally or **Panels** in Expo. Hold an album to bring the cards together.
+The rim joins first at the middle of the facing edges. Pull away to split it.
+Releasing over a neighbor never transfers the action. Each card keeps its original hit area.
+
+Import `GlassGroup` and `Card` from the package for your platform. Place this example in a `GlassScene`.
+The array controls the number of cards. Give each a stable key and keep its label visible.
+
+```tsx
+function Albums({ open }: { open: (name: string) => void }) {
+  return (
+    <GlassGroup label="Albums" direction="column">
+      {['Tahoe', 'Big Sur'].map(name => (
+        <Card key={name} onPress={() => open(name)} radius={24}
+          style={{ width: 184, padding: 20 }}>
+          <strong>{name}</strong>
+        </Card>
+      ))}
+    </GlassGroup>
+  )
+}
+```
+
+For React Native, replace `<strong>` with `<Text style={{ color: 'white' }}>` from `react-native`.
+Use `disabled` to prevent activation. On web, use Left and Right for a row or Up and Down for a column.
+Home and End move to the first and last enabled actions. Space and Enter activate the focused card.
+
+- Use two to eight direct, enabled `Card`, `Button` or `IconButton` children with one action each.
+  The default row has an 8 point gap. Increasing `gap` makes it harder for the glass to meet.
+  Set each corner radius with `radius`. The shape can differ across neighbors.
+- For one shared rim, keep the default liquid material and configure optics on the scene.
+  A custom sample, tilt, tint, material or optics on a child, a passive card, a disabled item,
+  or a missing renderer uses separate surfaces. A passive card can hold its own independent buttons.
+- Reduced motion keeps the group still. Reduced transparency uses opaque faces where supported.
+  The group responds only to its own children. Separate groups never interact.
 
 ### Checkbox
 
@@ -361,6 +398,8 @@ Press Enter or Space to change the height. Press Escape to close the sheet.
 Tap an item in a [segmented control](https://prism.osmans.app/docs/segmented-control), tab bar, or dock.
 You can also slide across items and release to select one.
 A drag previews the selection. Only a release over an enabled item calls `onChange`.
+Hold a choice still to lift and light the lens. During a drag, nearby labels follow the lens
+and the lens slows as it crosses each choice's center. Cancel to restore the previous selection.
 
 Keep the group mounted when the value changes. Give each item a stable value.
 Prism uses the current position and velocity when you change direction.
@@ -433,7 +472,7 @@ npm run portable
 npm pack --workspace packages/core --workspace packages/react --workspace packages/native
 ```
 
-The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 54 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
+The test runner also accepts `CHROMIUM_PATH` or an existing /usr/bin/chromium. The checks run strict TypeScript, compile all 56 generated TSX examples, and run unit and CanvasKit raster tests, Jest with separate Android and iOS presets, Playwright and production builds. Native Jest tests mock the OS view managers and exercise UI state, gating and fallback logic. The Skia test executes the real shader in CanvasKit and samples pixels. Playwright checks actual WebGL pixels, interactions, SVG setup, keyboard dismissal and the no-WebGL layout.
 
 The libraries emit ESM and declarations under packages/*/dist. The web build goes to apps/web/dist and the optional self-contained HTML to dist/Liquid-Glass.html. The Expo export in apps/mobile/dist contains Hermes bytecode and assets for both platforms. It needs a compatible native runtime. Native compilation, device performance, accessibility and appearance on iOS 26, earlier iOS and Android devices should be checked before release.
 

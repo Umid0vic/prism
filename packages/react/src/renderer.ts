@@ -17,6 +17,11 @@ type Lens = {
   fixedSample?: [number, number]
 }
 
+function ownsContact(surface: HTMLElement | null, held: Element | null) {
+  const owner = surface?.classList.contains('pg-button-surface') ? surface.closest('button') : surface
+  return owner?.contains(held)
+}
+
 function createKernel() {
   const buffer = document.createElement('canvas')
   const gl = buffer.getContext('webgl2', { alpha: true, antialias: false, depth: false })
@@ -130,13 +135,14 @@ function pipeline(image: HTMLImageElement) {
       )
       const row = lens.group
         ? groupUniforms(
-            Array.from(surface.querySelectorAll<HTMLElement>(':scope > button > .pg-face'), (face) => {
+            Array.from(surface.querySelectorAll<HTMLElement>(':scope > * > [data-pg-face]'), (face) => {
               const rect = face.getBoundingClientRect()
               return {
                 x: rect.x - box.x,
                 y: rect.y - box.y,
                 width: rect.width,
                 height: rect.height,
+                radius: Number(face.dataset.pgFace),
                 light: Number(face.style.getPropertyValue('--pg-contact')),
               }
             }),
@@ -186,7 +192,7 @@ function pipeline(image: HTMLImageElement) {
         const location = locations.get(key) ?? null
         if (typeof value === 'number') gl.uniform1f(location, value)
         else if (key === 'cells') gl.uniform4fv(location, value)
-        else if (key === 'heat') gl.uniform1fv(location, value)
+        else if (key === 'heat' || key === 'radii') gl.uniform1fv(location, value)
         else gl.uniform2fv(location, value)
       }
       gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -234,10 +240,7 @@ export class SceneRenderer {
     for (const lens of this.lenses) {
       const surface = lens.canvas.parentElement
       if (!this.full && (!surface || !this.dirty.has(surface))) continue
-      const owner = surface?.classList.contains('pg-button-surface')
-        ? surface.closest('button')
-        : surface
-      const active = owner?.contains(this.held) || (!this.held && lens.canvas.dataset.pressed)
+      const active = ownsContact(surface, this.held) || (!this.held && lens.canvas.dataset.pressed)
       if (active && this.press.position > 0) lens.canvas.dataset.pressed = 'true'
       else if (lens.canvas.dataset.pressed) delete lens.canvas.dataset.pressed
       this.pipe?.paint(lens, [this.x.position, this.y.position], active ? this.press.position : 0, fit)
@@ -286,7 +289,18 @@ export class SceneRenderer {
       if (!e) return reset()
       if (media.matches || !(e.target instanceof Element)) return
       if (!this.held && e.target.closest('[data-pg-scene]') !== root) return
-      if (e.type === 'pointerdown') this.held = e.target
+      if (e.type === 'pointerdown') {
+        this.held = e.target
+        // A tap may end before the next paint. Keep the flash local to the
+        // touched lens and start it at the finger, even on a cold scene.
+        this.x = { position: e.clientX, velocity: 0 }
+        this.y = { position: e.clientY, velocity: 0 }
+        this.press.velocity = (1 - this.press.position) * 18
+        for (const { canvas } of this.lenses) {
+          if (ownsContact(canvas.parentElement, this.held)) canvas.dataset.pressed = 'true'
+          else delete canvas.dataset.pressed
+        }
+      }
       if (e.type === 'pointermove' && e.clientX === this.tx && e.clientY === this.ty) return
       this.tx = e.clientX
       this.ty = e.clientY

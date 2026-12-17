@@ -1,4 +1,11 @@
-export { groupUniforms, groupInset, groupLimit, type GlassFace } from './group.js'
+export {
+  groupUniforms,
+  groupInset,
+  groupLimit,
+  canShareGlass,
+  type GlassFace,
+  type GlassGroupOptions,
+} from './group.js'
 export { fragment, prefilteredSksl, sksl, groupSksl, vertex } from './shader.js'
 
 /** Unitless strengths are normalized to [0,1]. Blur is in logical pixels. */
@@ -136,7 +143,15 @@ export function range(value: number, { min = 0, max = 100, step = 1 }: RangeOpti
     fromFraction: (fraction: number) => at((clamp(fraction) * span) / stride),
   }
 }
-export { leadingEdge, trailingEdge, liquidShape } from './liquid.js'
+export {
+  leadingEdge,
+  trailingEdge,
+  scrubSpring,
+  liftSpring,
+  scrubTarget,
+  itemAttraction,
+  liquidShape,
+} from './liquid.js'
 
 export type PanelKind = 'dialog' | 'sheet' | 'alert' | 'popover' | 'menu' | 'actions'
 
@@ -191,30 +206,53 @@ export type ButtonContact = {
 }
 
 // Work in the group's original layout. Visual offsets never feed back into hit tests.
-export function buttonResponse(cell: Rect, touch: ButtonContact | null) {
+export function buttonResponse(cell: Rect, touch: ButtonContact | null, attract = false) {
   'worklet'
   if (!touch) return { x: 0, y: 0, sx: 1, sy: 1, light: 0 }
   const { source, dx, dy, pressed } = touch
-  const distance = cell.x + cell.width / 2 - source.x - source.width / 2
+  const x = cell.x + (cell.width - source.width) / 2 - source.x
+  const y = cell.y + (cell.height - source.height) / 2 - source.y
   const power = pressed ? 1 : 0.32
   const pull = Math.tanh(dx / 42)
   const rise = Math.tanh(dy / 38)
-  if (Math.abs(distance) < 0.5) {
-    // Limit the growth of wide labels. Preserve volume across the shorter axis.
+  if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) {
+    // Cap growth in points, so large cards stay inside the padded canvas.
     const stretch = Math.abs(pull) - Math.abs(rise)
     const lift = pressed ? 0.235 : 0.035
+    const limit = attract ? 24 : 68
     return {
-      x: 11 * power * pull,
-      y: power * (8 * rise - (pressed ? 0 : 2)),
-      sx: 1 + (lift + 0.06 * power * stretch) * Math.min(1, 68 / cell.width),
-      sy: 1 + lift - 0.06 * power * stretch,
+      x: (attract ? 9 : 11) * power * pull,
+      y: power * ((attract ? 9 : 8) * rise - (pressed ? 0 : 2)),
+      sx: 1 + (lift + 0.06 * power * stretch) * Math.min(1, limit / Math.max(1, cell.width)),
+      sy: 1 + (lift - 0.06 * power * stretch) * Math.min(1, limit / Math.max(1, cell.height)),
       light: power,
     }
   }
-  const side = Math.sign(distance)
-  const gap = Math.max(0, Math.abs(distance) - (cell.width + source.width) / 2)
-  const reach = Math.max(0, 1 - gap / 130)
+  // Measure separation along the facing edges, including unequal-sized cards.
+  const horizontal = Math.abs(x) > Math.abs(y)
+  const side = Math.sign(horizontal ? x : y)
+  const gap = Math.max(
+    0,
+    Math.abs(x) - (cell.width + source.width) / 2,
+    Math.abs(y) - (cell.height + source.height) / 2,
+  )
+  const reach = Math.max(0, 1 - gap / (attract ? 88 : 130))
   const proximity = reach * reach * power
+  if (attract) {
+    // Surface tension draws neighbors together. Yield to a deep pull so
+    // labels never collide, and break contact when dragged apart.
+    const toward = side * (horizontal ? pull : rise)
+    const tension = proximity * Math.max(0, 1 + Math.min(0, toward) * 1.4)
+    const offset = side * tension * (7 * Math.max(0, toward) ** 2 - 2)
+    const bulge = tension * 1.2
+    return {
+      x: horizontal ? offset : tension * pull * 2,
+      y: horizontal ? tension * rise * 2 : offset,
+      sx: 1 + (horizontal ? bulge : -bulge / 2) / Math.max(1, cell.width),
+      sy: 1 + (horizontal ? -bulge / 2 : bulge) / Math.max(1, cell.height),
+      light: tension * (0.4 + 0.2 * Math.max(0, toward)),
+    }
+  }
   const approach = Math.max(0, side * pull)
   const push = proximity * (3 + 11 * approach)
   return {

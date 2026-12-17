@@ -27,7 +27,7 @@ for (const entry of catalog) {
     files.set(resolve('tests/' + platform + entry.id + '.tsx'), source)
   }
 }
-assert.equal(files.size, 54)
+assert.equal(files.size, 56)
 
 const config = ts.parseJsonConfigFileContent(
   JSON.parse(readFileSync('tsconfig.json', 'utf8')),
@@ -37,7 +37,8 @@ const config = ts.parseJsonConfigFileContent(
 const options = { ...config.options, noEmit: true }
 const host = ts.createCompilerHost(options)
 const read = host.readFile.bind(host)
-host.readFile = (path) => files.get(path) ?? read(path)
+// TypeScript uses forward slashes even when Node resolves Windows paths.
+host.readFile = (path) => files.get(resolve(path)) ?? read(path)
 const program = ts.createProgram([...files.keys()], options, host)
 const diagnostics = ts.getPreEmitDiagnostics(program)
 if (diagnostics.length) throw Error(ts.formatDiagnosticsWithColorAndContext(diagnostics, host))

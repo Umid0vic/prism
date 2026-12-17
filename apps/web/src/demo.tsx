@@ -18,6 +18,8 @@ import {
   Bookmark,
   Music,
   Camera,
+  MountainSnow,
+  Waves,
   Map,
   Volume2,
   Check,
@@ -25,6 +27,7 @@ import {
 } from 'lucide-react'
 import {
   ButtonGroup,
+  GlassGroup,
   NavigationBar,
   Toolbar,
   ListRow,
@@ -130,6 +133,42 @@ function PhotoDialog() {
         </div>
       </Dialog>
     </>
+  )
+}
+
+function Albums() {
+  const [favorites, setFavorites] = useState(['Tahoe'])
+  const albums = [
+    { name: 'Tahoe', photos: 24, Icon: MountainSnow },
+    { name: 'Big Sur', photos: 16, Icon: Waves },
+  ]
+  return (
+    <GlassGroup label="Photo albums" gap={8}>
+      {albums.map(({ name, photos, Icon }) => {
+        const saved = favorites.includes(name)
+        return (
+          <Card
+            key={name}
+            aria-label={'Favorite ' + name}
+            aria-pressed={saved}
+            radius={24}
+            style={{ width: 132, height: 112 }}
+            onPress={() =>
+              setFavorites(saved ? favorites.filter((item) => item !== name) : [...favorites, name])
+            }
+          >
+            <div className="album">
+              <div aria-hidden>
+                <Icon size={24} />
+                <Heart size={18} fill={saved ? 'currentColor' : 'none'} />
+              </div>
+              <strong>{name}</strong>
+              {photos} photos
+            </div>
+          </Card>
+        )
+      })}
+    </GlassGroup>
   )
 }
 
@@ -273,6 +312,8 @@ function Control({ id }: { id: Id }) {
           />
         </>
       )
+    case 'glass-group':
+      return <Albums />
     case 'button-group':
       return (
         <ButtonGroup label="Photo zoom">

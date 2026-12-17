@@ -1,4 +1,10 @@
-import { bands, parameters, checkTransmission } from './transmission.mjs'
+import {
+  bands,
+  transmissionFrames,
+  checkTransmission,
+  contactFrames,
+  checkContact,
+} from './transmission.mjs'
 import { prepareLevels } from '../packages/native/dist/pyramid.js'
 
 import { test } from 'node:test'
@@ -261,6 +267,43 @@ test('liquid outlines stretch, reverse and form one capsule at rest across frame
   }
 })
 
+test('held selection lifts in place and pulls near labels from both sides', async () => {
+  const { itemAttraction, scrubTarget } = await import('@prism-glass/core')
+  for (const [width, height] of [
+    [5, 5],
+    [90, 44],
+    [128, 54],
+  ]) {
+    const lifted = liquidShape(100, 100, width, height, 1)
+    assert.equal(lifted.left + lifted.length / 2, 100)
+    assert.ok(lifted.length > width && lifted.length <= width + 4)
+    assert.ok(lifted.scaleY > 1 && height * lifted.scaleY <= height + 4)
+    assert.equal(lifted.energy, 1)
+    assert.deepEqual(liquidShape(100, 100, width, height, 1.04), lifted)
+    assert.equal(liquidShape(100, 100, width, height, -0.02).energy, 0)
+  }
+  const left = itemAttraction(-80, 80, 1, false)
+  const right = itemAttraction(80, 80, 1, false)
+  assert.ok(left.x > 0 && left.x < 4)
+  assert.equal(right.x, -left.x)
+  assert.ok(left.y < 0 && right.y === left.y)
+  assert.ok(itemAttraction(0, 80, 1, true).y < left.y)
+  assert.ok(itemAttraction(160, 80, 1, false).x === 0)
+  for (const [first, last] of [
+    [50, 250],
+    [250, 50],
+  ]) {
+    const target = (x) => scrubTarget(x, 150, 100, first, last)
+    assert.equal(target(0), 50)
+    assert.equal(target(300), 250)
+    assert.equal(target(100), 100)
+    assert.equal(target(150), 150)
+    assert.equal(target(200), 200)
+    assert.ok(target(130) > 130 && target(170) < 170)
+    for (let x = 101; x <= 200; x++) assert.ok(target(x) > target(x - 1))
+  }
+})
+
 test('panels stay inside the viewport and return to the source rect', () => {
   const view = { x: 12, y: 42, width: 350, height: 510 }
   const size = { width: 240, height: 180 }
@@ -293,6 +336,26 @@ test('button response mirrors the drag and stops beyond its radius', async () =>
   assert.ok(buttonResponse(source, pull).sx > buttonResponse(source, pull).sy)
   assert.equal(buttonResponse({ ...source, x: 250 }, pull).x, 0)
   assert.deepEqual(buttonResponse(source, null), { x: 0, y: 0, sx: 1, sy: 1, light: 0 })
+})
+
+test('glass attraction follows facing edges in a row or column and releases at a distance', async () => {
+  const { buttonResponse, groupUniforms } = await import('@prism-glass/core')
+  const source = { x: 0, y: 0, width: 132, height: 112 }
+  const card = { ...source, x: 140 }
+  const button = { x: 44, y: 120, width: 44, height: 44 }
+  const move = (item, dx = 0, dy = 0) => buttonResponse(item, { source, dx, dy, pressed: true }, true)
+  assert.ok(move(card).x < -1 && move(card).sx > 1)
+  assert.ok(move(button).y < -1 && move(button).sy > 1)
+  assert.equal(move(card).x, move(button).y)
+  assert.ok(move(card, 80).x > 0 && move(button, 0, 80).y > 0)
+  assert.equal(move(card, -100).light, 0)
+  assert.equal(move({ ...button, y: 300 }).light, 0)
+  assert.ok((move(source).sx - 1) * source.width < 6)
+  const { radii } = groupUniforms([
+    { ...card, light: 1, radius: 24 },
+    { ...button, light: 0 },
+  ])
+  assert.deepEqual(radii, [24, 999, 0, 0, 0, 0, 0, 0])
 })
 
 test('Skia joins only the pressed pair and preserves a clear gap at rest', async () => {
@@ -379,7 +442,7 @@ test('form tracks a pull without a medium stop and centers on wide screens', () 
   })
 })
 
-test('Skia removes repeated detail and preserves color and position during a pull', async () => {
+test('Skia preserves scene detail during a pull and lights the joined edges of cards', async () => {
   const k = await CanvasKitInit()
   // Run the native reduction steps with CanvasKit's object lifetime API.
   const owned = (value) => {
@@ -422,24 +485,29 @@ test('Skia removes repeated detail and preserves color and position during a pul
     ),
   )
   const surface = k.MakeSurface(160, 176)
+  // The assertions read one strip. Avoid shading the entire surface on the CPU.
+  surface.getCanvas().clipRect(k.XYWHRect(80, 0, 1, 176), k.ClipOp.Intersect, false)
   const paint = new k.Paint()
   const single = k.RuntimeEffect.Make(sksl, assert.fail)
   const filtered = k.RuntimeEffect.Make(prefilteredSksl(false), assert.fail)
   const group = k.RuntimeEffect.Make(prefilteredSksl(true), assert.fail)
-  function draw(blur, top = 16) {
-    const u = Object.values(parameters(blur, top)).flat()
+  function draw(values) {
+    const u = Object.values(values).flat()
+    const effect = values.cells ? group : values.haze > 1.5 ? filtered : single
     const shader =
-      blur > 1.5
-        ? filtered.makeShaderWithChildren([0.25, ...u], children)
-        : single.makeShaderWithChildren(u, [children[0]])
+      effect === single
+        ? single.makeShaderWithChildren(u, [children[0]])
+        : effect.makeShaderWithChildren([0.25, ...u], children)
     paint.setShader(shader)
+    surface.getCanvas().clear(k.TRANSPARENT)
     surface.getCanvas().drawPaint(paint)
     const result = surface.getCanvas().readPixels(80, 0, { ...info, width: 1, height: 176 })
     shader.delete()
     return result
   }
   try {
-    checkTransmission([draw(0), draw(1.5), draw(20), draw(20, 0)])
+    checkTransmission(transmissionFrames().map(draw))
+    checkContact(contactFrames().map(draw))
   } finally {
     for (const obj of [paint, surface, group, filtered, single, ...children, ...levels, image])
       obj.delete()

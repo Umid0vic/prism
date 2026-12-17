@@ -99,20 +99,21 @@ export function rowKeys(event: KeyboardEvent) {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
   const row = event.currentTarget as HTMLElement
   const target = event.target
-  if (
-    !(target instanceof HTMLButtonElement) ||
-    !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)
-  )
+  const vertical = row.dataset.direction === 'column'
+  const forward = vertical ? 'ArrowDown' : 'ArrowRight'
+  const backward = vertical ? 'ArrowUp' : 'ArrowLeft'
+  if (!(target instanceof HTMLElement) || ![backward, forward, 'Home', 'End'].includes(event.key))
     return
   const items = Array.from(
-    row.querySelectorAll<HTMLButtonElement>(
-      ':scope > button:enabled,:scope > .pg-fold:not([inert]) button:enabled',
+    row.querySelectorAll<HTMLElement>(
+      ':scope > button:enabled,:scope > .pg-card-target:not([aria-disabled="true"]),:scope > .pg-fold:not([inert]) button:enabled',
     ),
   )
   const index = items.indexOf(target)
   if (index === -1) return
   event.preventDefault()
-  const step = (event.key === 'ArrowRight') !== (getComputedStyle(row).direction === 'rtl') ? 1 : -1
+  const step =
+    (event.key === forward) !== (!vertical && getComputedStyle(row).direction === 'rtl') ? 1 : -1
   const next =
     items[
       event.key === 'Home'

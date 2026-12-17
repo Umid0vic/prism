@@ -8,7 +8,14 @@ import Animated, {
   withSpring,
   type SharedValue,
 } from 'react-native-reanimated'
-import { liquidShape, leadingEdge, trailingEdge } from '@prism-glass/core'
+import {
+  liquidShape,
+  leadingEdge,
+  trailingEdge,
+  scrubSpring,
+  liftSpring,
+  itemAttraction,
+} from '@prism-glass/core'
 import { useReducedMotion, useSolid } from './motion.js'
 
 export const ToolPress = createContext<((rect: LayoutRectangle | null) => void) | null>(null)
@@ -18,6 +25,7 @@ export function useLiquid(center: number, width: number, height: number, ready =
   const head = useSharedValue(center)
   const tail = useSharedValue(center)
   const size = useSharedValue(width)
+  const pressure = useSharedValue(0)
   const mounted = useRef(false)
   useEffect(() => {
     const snap = reduced || !mounted.current
@@ -25,12 +33,17 @@ export function useLiquid(center: number, width: number, height: number, ready =
     head.value = snap ? center : withSpring(center, leadingEdge)
     tail.value = snap ? center : withSpring(center, trailingEdge)
     size.value = snap ? width : withSpring(width, leadingEdge)
-  }, [center, width, reduced, ready, head, tail, size])
-  const shape = useDerivedValue(() => liquidShape(head.value, tail.value, size.value, height))
-  function follow(x: number, dragging: boolean) {
-    head.value = reduced
-      ? x
-      : withSpring(x, dragging ? { stiffness: 950, damping: 52, mass: 1 } : leadingEdge)
+    if (snap) pressure.value = 0
+  }, [center, width, reduced, ready, head, tail, size, pressure])
+  const shape = useDerivedValue(() =>
+    liquidShape(head.value, tail.value, size.value, height, pressure.value),
+  )
+  function follow(x: number, phase: 'hold' | 'drag' | 'release') {
+    const dragging = phase === 'drag'
+    if (!dragging) {
+      pressure.value = reduced ? 0 : withSpring(Number(phase === 'hold'), liftSpring)
+    }
+    head.value = reduced ? x : withSpring(x, dragging ? scrubSpring : leadingEdge)
     tail.value = reduced ? x : withSpring(x, dragging ? leadingEdge : trailingEdge)
   }
   return { shape, head, follow }
@@ -48,13 +61,19 @@ export function Highlight({
   dot?: boolean
 }) {
   const solid = useSolid()
-  const transform = useDerivedValue(() => [{ translateX: shape.value.left }, { translateY: top }])
+  const transform = useDerivedValue(() => [
+    { translateX: shape.value.left },
+    { translateY: top + (height * (1 - shape.value.scaleY)) / 2 },
+    { scaleY: shape.value.scaleY },
+  ])
+  const fill = useDerivedValue(() => 1 - 0.42 * shape.value.energy)
+  const rim = useDerivedValue(() => 0.56 + 0.44 * shape.value.energy)
   const path = useDerivedValue(() => shape.value.path)
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Canvas style={StyleSheet.absoluteFill}>
         <Group transform={transform}>
-          <Path path={path} color={dot ? 'white' : '#636c82'}>
+          <Path path={path} color={dot ? 'white' : '#636c82'} opacity={solid || dot ? 1 : fill}>
             {!dot && !solid && (
               <LinearGradient
                 start={vec(0, 0)}
@@ -64,7 +83,7 @@ export function Highlight({
             )}
           </Path>
           {!dot && (
-            <Path path={path} style="stroke" strokeWidth={1}>
+            <Path path={path} style="stroke" strokeWidth={1} opacity={solid ? 1 : rim}>
               <LinearGradient
                 start={vec(0, 0)}
                 end={vec(0, height)}
@@ -84,20 +103,19 @@ export function FluidItem({
   width,
   motion,
   dock,
+  disabled,
 }: {
   children: ReactNode
   center: number
   width: number
   motion: ReturnType<typeof useLiquid>
   dock: boolean
+  disabled?: boolean
 }) {
   const { head, shape } = motion
   const style = useAnimatedStyle(() => {
-    const d = (center - head.value) / Math.max(1, width)
-    const influence = Math.max(0, 1 - Math.abs(d)) * shape.value.tension
-    return {
-      transform: [{ translateX: -d * influence * 11 }, { translateY: -influence * (dock ? 7 : 2) }],
-    }
+    const shift = itemAttraction(center - head.value, width, disabled ? 0 : shape.value.energy, dock)
+    return { transform: [{ translateX: shift.x }, { translateY: shift.y }] }
   })
   return <Animated.View style={[{ flex: 1 }, style]}>{children}</Animated.View>
 }
@@ -107,45 +125,74 @@ export function FluidItem({
 export function useScrub(
   width: number,
   height: number,
-  follow: (x?: number) => void,
+  follow: (index: number, x?: number) => void,
   hit: (x: number) => number,
   commit: (index: number) => void,
 ) {
   const ref = useRef<View>(null)
-  const start = useRef<{ x: number; y: number; left?: number; top?: number } | null>(null)
+  const start = useRef<{
+    id: string
+    x: number
+    y: number
+    left?: number
+    top?: number
+    dragging: boolean
+  } | null>(null)
   const indexAt = (e: GestureResponderEvent) => {
     const { pageX, pageY } = e.nativeEvent
     const origin = start.current
-    if (origin?.left == null || origin.top == null || pageY < origin.top || pageY > origin.top + height)
+    if (
+      origin?.left == null ||
+      origin.top == null ||
+      origin.id !== e.nativeEvent.identifier ||
+      pageY < origin.top ||
+      pageY > origin.top + height
+    )
       return -1
     return hit(pageX - origin.left)
   }
   const cancel = () => {
     start.current = null
-    follow()
+    follow(-1)
   }
   const drag = (event: GestureResponderEvent) => {
     const index = indexAt(event)
-    if (index >= 0) follow(event.nativeEvent.pageX - start.current!.left!)
+    if (index >= 0) follow(index, event.nativeEvent.pageX - start.current!.left!)
   }
   return {
     ref,
     collapsable: false,
     onTouchStart(e: GestureResponderEvent) {
-      const { pageX: x, pageY: y } = e.nativeEvent
-      const origin = { x, y }
+      if (start.current || !width) return
+      const { pageX: x, pageY: y, identifier: id } = e.nativeEvent
+      const origin = { x, y, id, dragging: false }
       start.current = origin
       ref.current?.measure((_x, _y, _w, _h, left, top) => {
-        if (start.current === origin) Object.assign(origin, { left, top })
+        if (start.current !== origin) return
+        const index = hit(x - left)
+        if (index < 0) {
+          start.current = null
+          return
+        }
+        Object.assign(origin, { left, top })
+        follow(index)
       })
     },
+    onTouchEnd(e: GestureResponderEvent) {
+      const origin = start.current
+      if (origin && origin.id === e.nativeEvent.identifier && !origin.dragging) cancel()
+    },
+    onTouchCancel: cancel,
     onMoveShouldSetResponderCapture(e: GestureResponderEvent) {
       const origin = start.current
-      if (!origin || origin.left == null || !width || hit(origin.x - origin.left) < 0) return false
+      if (!origin || origin.id !== e.nativeEvent.identifier || origin.left == null) return false
       const dx = Math.abs(e.nativeEvent.pageX - origin.x)
       return dx > 6 && dx > Math.abs(e.nativeEvent.pageY - origin.y)
     },
-    onResponderGrant: drag,
+    onResponderGrant(e: GestureResponderEvent) {
+      if (start.current) start.current.dragging = true
+      drag(e)
+    },
     onResponderMove: drag,
     onResponderRelease(e: GestureResponderEvent) {
       const index = indexAt(e)

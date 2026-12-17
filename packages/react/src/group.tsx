@@ -1,13 +1,22 @@
 import { createContext, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { buttonResponse, spring, type ButtonContact, groupInset, type Optics } from '@prism-glass/core'
+import {
+  buttonResponse,
+  spring,
+  type ButtonContact,
+  groupInset,
+  type Optics,
+  type GlassGroupOptions,
+} from '@prism-glass/core'
 import type { SceneRenderer } from './renderer.js'
 import { track, rowKeys } from './input.js'
 
 export const Grouped = createContext<false | true | 'shared'>(false)
 const rest = (position: number) => ({ position, velocity: 0 })
 const axes = ['x', 'y', 'sx', 'sy', 'light'] as const
-function cell(button: HTMLButtonElement) {
-  const face = button.querySelector<HTMLElement>(':scope > .pg-face')!
+const target = 'button,.pg-card-target'
+const inactive = (node: HTMLElement) => node.matches(':disabled,[aria-disabled="true"]')
+function cell(button: HTMLElement) {
+  const face = button.querySelector<HTMLElement>(':scope > [data-pg-face]')!
   const box = {
     x: button.offsetLeft,
     y: button.offsetTop,
@@ -18,7 +27,7 @@ function cell(button: HTMLButtonElement) {
     button,
     face,
     box,
-    surface: face.querySelector<HTMLElement>('.pg-button-surface'),
+    surface: face.matches('.pg-card') ? face : face.querySelector<HTMLElement>('.pg-button-surface'),
     state: { x: rest(0), y: rest(0), sx: rest(1), sy: rest(1), light: rest(0) },
     goal: buttonResponse(box, null),
   }
@@ -30,12 +39,13 @@ export function Group({
   scene,
   settings,
   gap,
-}: {
-  label: string
+  direction = 'row',
+  attract = false,
+}: GlassGroupOptions & {
   children: ReactNode
   scene?: SceneRenderer
   settings?: Optics
-  gap?: number
+  attract?: boolean
 }) {
   const repaint = scene?.repaint
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -44,6 +54,10 @@ export function Group({
     return scene.add({ canvas: canvas.current, settings, radius: 999, group: true })
   }, [scene, settings])
   const ref = useRef<HTMLDivElement>(null)
+  // A reorder can change the shapes without resizing the outer canvas.
+  useLayoutEffect(() => {
+    if (canvas.current && ref.current) repaint?.(ref.current)
+  }, [children, direction, gap, repaint])
   useLayoutEffect(() => {
     const row = ref.current!
     const media = matchMedia('(prefers-reduced-motion: reduce)')
@@ -87,7 +101,7 @@ export function Group({
     }
     const aim = (contact: ButtonContact | null) => {
       for (const item of cells)
-        item.goal = buttonResponse(item.box, item.button.disabled ? null : contact)
+        item.goal = buttonResponse(item.box, inactive(item.button) ? null : contact, attract)
       if (!frame) frame = requestAnimationFrame(paint)
     }
     function release() {
@@ -96,15 +110,13 @@ export function Group({
       aim(null)
     }
     function begin(button: Element | null, down: boolean, px?: number, py?: number) {
-      const buttons = Array.from(
-        row.querySelectorAll<HTMLButtonElement>(':scope > button:has(> .pg-face)'),
-      )
+      const buttons = Array.from(row.querySelectorAll<HTMLElement>(':scope > :has(> [data-pg-face])'))
       cells = buttons.map((button) => {
         const item = cell(button)
         item.state = cells.find((c) => c.button === button)?.state ?? item.state
         return item
       })
-      source = cells.find((c) => c.button === button && !c.button.disabled)
+      source = cells.find((c) => c.button === button && !inactive(c.button))
       if (!source) return release()
       const box = source.button.getBoundingClientRect()
       pressed = down
@@ -114,7 +126,7 @@ export function Group({
       // A quick tap also nudges the adjacent faces before the spring returns.
       if (down)
         for (const item of cells) {
-          if (item.button.disabled) continue
+          if (inactive(item.button)) continue
           for (const axis of axes) {
             const point = item.state[axis]
             point.velocity = (item.goal[axis] - point.position) * 18
@@ -123,7 +135,8 @@ export function Group({
     }
     const stop = track(row, (e) => {
       if (!e || media.matches) return release()
-      const button = (e.target as Element).closest('button')
+      if (!pressed && e.type !== 'pointerdown' && e.pointerType !== 'mouse') return
+      const button = (e.target as Element).closest(target)
       if (e.type === 'pointerdown' || (!pressed && button !== source?.button))
         return begin(button, e.type === 'pointerdown', e.clientX, e.clientY)
       if (source) aim({ source: source.box, dx: e.clientX - x, dy: e.clientY - y, pressed })
@@ -140,7 +153,7 @@ export function Group({
     // the original button even when the browser targets the click at that button.
     function click(e: MouseEvent) {
       if (!e.detail || !(e.target instanceof Element)) return
-      const box = e.target.closest('button')?.getBoundingClientRect()
+      const box = e.target.closest(target)?.getBoundingClientRect()
       if (
         box &&
         (e.clientX < box.left - 1 ||
@@ -168,9 +181,16 @@ export function Group({
       row.removeEventListener('focusout', blur)
       media.removeEventListener('change', release)
     }
-  }, [repaint])
+  }, [repaint, attract])
   return (
-    <div ref={ref} role="group" aria-label={label} className="pg-group" style={{ gap }}>
+    <div
+      ref={ref}
+      role="group"
+      aria-label={label}
+      className="pg-group"
+      data-direction={direction}
+      style={{ gap, flexDirection: direction }}
+    >
       {settings && (
         <canvas
           ref={canvas}

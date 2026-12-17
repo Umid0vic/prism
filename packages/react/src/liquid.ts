@@ -1,9 +1,18 @@
 import { onRelease, rowKeys } from './input.js'
 import { useLayoutEffect, useRef } from 'react'
-import { leadingEdge, trailingEdge, liquidShape, spring, type SpringState } from '@prism-glass/core'
+import {
+  leadingEdge,
+  trailingEdge,
+  liquidShape,
+  scrubSpring,
+  liftSpring,
+  scrubTarget,
+  itemAttraction,
+  spring,
+  type SpringState,
+} from '@prism-glass/core'
 
 type Kind = 'segment' | 'tab' | 'dock' | 'toolbar' | 'navigation'
-const dragSpring = { stiffness: 950, damping: 52, mass: 1 }
 const still = (position: number) => ({ position, velocity: 0 })
 function advance(state: SpringState, target: number, dt: number, config = leadingEdge) {
   const next = spring(state, target, dt, config.stiffness, config.damping)
@@ -28,7 +37,8 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
     const rim = node.querySelector('path')
     let head = still(0),
       tail = still(0),
-      width = still(0)
+      width = still(0),
+      pressure = still(0)
     let visibility = still(toolbar ? 0 : 1)
     let x = 0,
       w = 0,
@@ -37,7 +47,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       frame = 0,
       hide = 0
     let preview: HTMLElement | null = null
-    let pointer: { id: number; start: number; dragging: boolean; x?: number } | undefined
+    let pointer: { id: number; start: number; top: number; dragging: boolean; x?: number } | undefined
     let items: HTMLElement[] = []
     let cells: { node: HTMLElement; center: number; width: number }[] = []
     const paint = (now: number) => {
@@ -45,38 +55,44 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       const dt = Math.min(0.05, Math.max(0, now - last) / 1000)
       last = now
       const alpha = toolbar && !preview ? 0 : 1
+      const lift = pointer && preview && !media.matches ? 1 : 0
       if (media.matches) {
         head = tail = still(x)
         width = still(w)
+        pressure = still(0)
         visibility = still(alpha)
       } else {
-        head = advance(head, x, dt, pointer?.dragging ? dragSpring : leadingEdge)
+        head = advance(head, x, dt, pointer?.dragging ? scrubSpring : leadingEdge)
         tail = advance(tail, x, dt, pointer?.dragging ? leadingEdge : trailingEdge)
         width = advance(width, w, dt)
+        pressure = advance(pressure, lift, dt, liftSpring)
         visibility = advance(visibility, alpha, dt)
       }
-      const shape = liquidShape(head.position, tail.position, width.position, h)
-      node.style.transform = 'translate3d(' + shape.left + 'px,0,0)'
+      const shape = liquidShape(head.position, tail.position, width.position, h, pressure.position)
+      node.style.transform = `translate3d(${shape.left}px,0,0) scaleY(${shape.scaleY})`
+      if (kind === 'segment' || kind === 'tab')
+        node.style.setProperty('--pg-lift', String(shape.energy))
       node.style.width = shape.length + 'px'
       node.style.clipPath = shape.tension > 0.003 ? 'path("' + shape.path + '")' : ''
       if (rim) rim.setAttribute('d', shape.path)
       if (toolbar) node.style.opacity = String(visibility.position)
       for (const cell of cells) {
-        const d = (cell.center - head.position) / cell.width
-        const influence = Math.max(0, 1 - Math.abs(d)) * shape.tension
-        cell.node.style.translate = influence
-          ? `${-d * influence * 11}px ${-influence * (dock ? 7 : 2)}px`
-          : ''
+        const offset = cell.center - head.position
+        const shift = itemAttraction(offset, cell.width, shape.energy, dock)
+        cell.node.style.translate =
+          shift.y && !cell.node.matches(':disabled') ? `${shift.x}px ${shift.y}px` : ''
       }
       if (!toolbar && !dock) repaint?.(node)
       if (
         head.velocity ||
         tail.velocity ||
         width.velocity ||
+        pressure.velocity ||
         visibility.velocity ||
         head.position !== x ||
         tail.position !== x ||
         width.position !== w ||
+        pressure.position !== lift ||
         visibility.position !== alpha
       )
         frame = requestAnimationFrame(paint)
@@ -98,7 +114,10 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
         items = current
         items.forEach((item) => observer?.observe(item))
       }
-      if (preview && (!items.includes(preview) || preview.matches(':disabled'))) preview = null
+      if (preview && (!items.includes(preview) || preview.matches(':disabled'))) {
+        preview = null
+        pointer = undefined
+      }
       const active =
         preview ??
         (toolbar
@@ -163,20 +182,32 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
         )
         return show(el)
       }
-      pointer = { id: e.pointerId, start: e.clientX, dragging: false }
+      pointer = { id: e.pointerId, start: e.clientX, top: e.clientY, dragging: false }
+      // Start previewing immediately, even for a stationary touch. Selection
+      // stays controlled until the click or release of a horizontal drag.
+      if (!media.matches) pressure.velocity = (1 - pressure.position) * 16
+      show(el)
     }
     const move = (e: PointerEvent) => {
       if (pointer?.id !== e.pointerId) return
-      if (!pointer.dragging && Math.abs(e.clientX - pointer.start) < 6) return
-      if (!pointer.dragging) row.setPointerCapture(e.pointerId)
+      if (!pointer.dragging) {
+        const dx = Math.abs(e.clientX - pointer.start)
+        const dy = Math.abs(e.clientY - pointer.top)
+        if (dy > 6 && dy > dx) return cancel()
+        if (dx <= 6) return
+        row.setPointerCapture(e.pointerId)
+      }
       pointer.dragging = true
       const box = row.getBoundingClientRect()
       const local = ((e.clientX - box.left) * row.offsetWidth) / box.width
       const target = cells.find((c) => Math.abs(c.center - local) <= c.width / 2)
       if (!target || target.node.matches(':disabled')) return
-      pointer.x = Math.min(
-        row.offsetWidth - target.width / 2 - 3,
-        Math.max(target.width / 2 + 3, local),
+      pointer.x = scrubTarget(
+        local,
+        target.center,
+        target.width,
+        cells[0]!.center,
+        cells.at(-1)!.center,
       )
       if (preview !== target.node) show(target.node)
       else {
@@ -201,7 +232,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       if (pointer?.id !== e.pointerId) return
       const drag = pointer.dragging
       pointer = undefined
-      if (!drag) return
+      if (!drag) return show(null)
       const box = row.getBoundingClientRect()
       const local = ((e.clientX - box.left) * row.offsetWidth) / box.width
       const target = cells.find((c) => Math.abs(c.center - local) <= c.width / 2)
