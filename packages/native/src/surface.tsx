@@ -14,9 +14,9 @@ import {
 } from 'react'
 import { useReducedMotion, useSolid } from './motion.js'
 export { useReducedMotion } from './motion.js'
-import { Animated, Image, Platform, StyleSheet, View, type ViewProps } from 'react-native'
-import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect'
-import { BlurTargetView, BlurView } from 'expo-blur'
+import { Animated, Image, StyleSheet, View, type ViewProps } from 'react-native'
+import { PlatformGlass, hasSystemGlass } from './platform.js'
+import { BlurTargetView } from 'expo-blur'
 import {
   Skia,
   Canvas,
@@ -287,7 +287,7 @@ function Surface({
         : null,
     [image, scene?.size],
   )
-  const system = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidGlassAvailable()
+  const system = hasSystemGlass()
   const shader = row ? groupEffect : !nested && !solid && mode === 'liquid' && image ? effect() : null
   const sample = box && sampleAt ? { ...box, x: sampleAt[0], y: sampleAt[1] } : box
   function background() {
@@ -320,25 +320,15 @@ function Surface({
       )
     }
     if (row) return null
-    if (system && mode !== 'blur')
-      return (
-        <GlassView
-          isInteractive={!reduced}
-          style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
-          glassEffectStyle={material}
-          colorScheme="dark"
-        />
-      )
-    const target = blurTarget ?? scene?.target
-    if (Platform.OS === 'android' && (!target || Number(Platform.Version) < 31))
-      return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#22263bdf' }]} />
     return (
-      <BlurView
-        tint="dark"
-        blurTarget={target}
-        blurMethod="dimezisBlurViewSdk31Plus"
-        intensity={Math.min(100, config.blur * 4)}
-        style={StyleSheet.absoluteFill}
+      <PlatformGlass
+        mode={system && mode !== 'blur' ? 'system' : 'blur'}
+        scheme="dark"
+        material={material}
+        radius={radius}
+        reduced={reduced}
+        target={blurTarget ?? scene?.target}
+        blur={config.blur}
       />
     )
   }

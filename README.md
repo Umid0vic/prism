@@ -106,3 +106,23 @@ npm run check
 ```
 
 Prism uses the [MIT license](LICENSE). See the [third-party notices](apps/web/public/THIRD_PARTY_NOTICES.txt) for fonts and icons.
+
+### Expo controls without Skia
+
+Import `Glass`, `TabBar`, and `SegmentedControl` from `@prism-glass/native/expo`. Install `expo-blur`, `expo-glass-effect`, and `react-native-svg` with `npx expo install`. For the main entry point, also install the Skia, Reanimated, Worklets, Gesture Handler, and slider peers listed in the native package.
+
+The Expo controls use the system glass or blur layer, the same drag handler as the Skia controls, and an SVG lens. The lens follows the measured bounds of each item. Set `itemStyle` to control the size. Use `renderItem` for custom labels and icons. The `highlighted` flag tracks the moving lens. The third argument, `crossing`, lets you increase contrast as the lens passes a label. The accessibility state tracks the committed value. A horizontal drag selects an item on release. Wrapped rows support taps.
+
+```tsx
+import { SegmentedControl } from '@prism-glass/native/expo'
+
+<SegmentedControl
+  items={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }]}
+  value={period}
+  onChange={setPeriod}
+  color="#142420"
+  renderItem={(item, highlighted) => (
+    <Text style={{ color: highlighted ? 'white' : '#142420' }}>{item.label}</Text>
+  )}
+/>
+```

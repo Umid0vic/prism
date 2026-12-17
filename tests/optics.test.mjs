@@ -1,3 +1,4 @@
+import { at, advance } from '../packages/native/dist/lens.js'
 import {
   bands,
   transmissionFrames,
@@ -561,4 +562,28 @@ test('panel tracks preserve their endpoints and shape through a reversal', () =>
   const pose = contactPose(60, 2000, -2000, true)
   assert.ok(pose.x <= 11 && pose.y >= -7)
   assert.ok(contactPose(100, 0, 0, true, true).sx < 1)
+})
+
+test('Expo lens stretches, changes direction, and settles at the measured size', () => {
+  let frame = at(40, 70)
+  for (let i = 0; i < 10; i++) frame = advance(frame, 330, 92, true, false, 1 / 60).frame
+  const moving = liquidShape(
+    frame.head.position,
+    frame.tail.position,
+    frame.size.position,
+    54,
+    frame.pressure.position,
+  )
+  assert.ok(moving.length > frame.size.position + 30)
+  assert.ok(moving.scaleY > 1)
+  assert.ok(frame.head.position > frame.tail.position)
+  frame = advance(frame, 30, 60, true, true, 1 / 60).frame
+  assert.ok(frame.head.velocity < 0)
+  assert.deepEqual(advance(frame, 30, 60, false, false, 1), { frame: at(30, 60), moving: false })
+  for (let i = 0; i < 120; i++) {
+    const step = advance(frame, 30, 60, false, false, 1 / 60)
+    frame = step.frame
+    if (!step.moving) break
+  }
+  assert.deepEqual(frame, at(30, 60))
 })
