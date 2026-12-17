@@ -1267,3 +1267,28 @@ test('the menu widens before the last row appears and closes from its current sh
   await page.clock.runFor(650)
   expect((await read()).rows).toEqual([1, 1, 1])
 })
+
+test('resizing an RTL tab row moves the lens into the new bounds on the first paint', async ({
+  page,
+}) => {
+  await page.goto('/docs/tab-bar')
+  const row = page.getByRole('group', { name: 'Destinations' })
+  await expect(row.locator('.pg-marker')).toBeVisible()
+  const offset = await row.evaluate(async (row) => {
+    const buttons = row.querySelectorAll('button')
+    const lens = row.querySelector('.pg-marker')
+    const tick = () => new Promise((resolve) => requestAnimationFrame(resolve))
+    row.dir = 'rtl'
+    row.style.width = '600px'
+    row.style.maxWidth = 'none'
+    buttons[2].click()
+    await tick()
+    await tick()
+    buttons[0].click()
+    row.style.width = '360px'
+    await tick()
+    await tick()
+    return Math.abs(lens.getBoundingClientRect().right - buttons[0].getBoundingClientRect().right)
+  })
+  expect(offset).toBeLessThan(2)
+})

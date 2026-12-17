@@ -49,6 +49,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       hide = 0
     let preview: HTMLElement | null = null
     let pointer: { id: number; start: number; top: number; dragging: boolean; x?: number } | undefined
+    let rowWidth = 0
     let items: HTMLElement[] = []
     let cells: { node: HTMLElement; label: HTMLElement | null; center: number; width: number }[] = []
     const paint = (now: number) => {
@@ -116,7 +117,12 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
         items = current
         items.forEach((item) => observer?.observe(item))
       }
-      if (preview && (!items.includes(preview) || preview.matches(':disabled'))) {
+      // A resize changes the coordinate system. Never animate from an
+      // offscreen position or commit a preview from the previous layout.
+      const nextWidth = row.clientWidth
+      const resized = rowWidth !== nextWidth
+      rowWidth = nextWidth
+      if (preview && (resized || !items.includes(preview) || preview.matches(':disabled'))) {
         preview = null
         pointer = undefined
       }
@@ -134,7 +140,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
       node.hidden = false
       h = node.offsetHeight
       if (!h) return
-      const initial = !w || (toolbar && !visibility.position)
+      const initial = resized || !w || (toolbar && !visibility.position)
       cells = items.map((el) => ({
         node: el,
         label: el.querySelector<HTMLElement>(':scope > .pg-choice-content'),
@@ -150,7 +156,7 @@ export function useLiquid(kind: Kind, repaint?: (node: HTMLElement) => void) {
         head = tail = still(x)
         width = still(w)
       }
-      if (!frame || media.matches) {
+      if (!frame || initial || media.matches) {
         cancelAnimationFrame(frame)
         last = performance.now()
         paint(last)
