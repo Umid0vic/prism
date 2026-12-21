@@ -454,4 +454,4 @@ export const guideLinks = [
   ...guides.map((g) => ({ path: '/docs' + g.id, name: g.name, group: 'Guide' })),
   ...catalog.map((c) => ({ path: '/docs/' + c.id, name: c.name, group: c.category })),
 ]
-export const version = '1.12.0'
+export const version = '1.13.0'

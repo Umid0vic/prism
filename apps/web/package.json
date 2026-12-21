@@ -1,6 +1,6 @@
 {
   "name": "prism-web",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -9,9 +9,9 @@
   },
   "dependencies": {
     "react": "19.2.0",
-    "@prism-glass/core": "1.12.0",
+    "@prism-glass/core": "1.13.0",
     "react-dom": "19.2.0",
-    "@prism-glass/react": "1.12.0",
+    "@prism-glass/react": "1.13.0",
     "lucide-react": "^0.552.0",
     "@fontsource-variable/inter": "^5.2.8",
     "vite": "^7.2.0"

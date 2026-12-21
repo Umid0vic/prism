@@ -17,9 +17,10 @@
   position: relative;
   isolation: isolate;
   color: white;
-  background: rgba(38, 40, 70, 0.36);
-  backdrop-filter: blur(var(--pg-blur)) saturate(1.3);
+  background: var(--pg-base, rgba(38, 40, 70, 0.36));
+  /* Expo can merge these declarations. Keep the standard property last. */
   -webkit-backdrop-filter: blur(var(--pg-blur)) saturate(1.3);
+  backdrop-filter: blur(var(--pg-blur)) saturate(1.3);
   box-shadow:
     var(--pg-shadow, 0 12px 36px #09052033),
     0 1px 3px #0000000e;
@@ -45,8 +46,8 @@
 }
 .pg:has(> canvas[data-ready]),
 .pg:has(> .pg-dom) {
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   background: transparent;
 }
 .pg:before {
@@ -562,12 +563,15 @@ html:has(.pg-dialog[open]) {
     transition: none;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .pg {
-    background: #25273a !important;
+    background: var(--pg-solid, #25273a) !important;
+    -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
   .pg > canvas,
+  .pg:before,
+  .pg:after,
   .pg-dom {
     display: none;
   }
@@ -579,7 +583,7 @@ html:has(.pg-dialog[open]) {
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .pg {
-    background: #24253bed;
+    background: var(--pg-solid, #24253bed);
   }
 }
 @media (forced-colors: active) {
@@ -589,17 +593,32 @@ html:has(.pg-dialog[open]) {
   }
 }
 
-.pg:has(> .pg-dom):before {
-  background: var(--pg-tint, transparent);
+/* Keep the same curved edge when the browser can blur but cannot
+   displace a live backdrop. The two reflections follow the light source. */
+.pg[data-mode='liquid']:not(:has(> canvas)):before {
+  background:
+    radial-gradient(120px 54px at var(--pg-x, 18%) var(--pg-y, 0%), #ffffff29, transparent),
+    linear-gradient(172deg, #ffffff17, transparent 46%, #0c20200a 86%, #ffffff12),
+    var(--pg-tint, transparent);
   box-shadow:
-    inset 0 0 0 0.8px #11192f42,
-    inset 0 -1px 2px #ffffff91;
+    inset 0 0 0 1px #11242c25,
+    inset 0 2px 3px #ffffff57,
+    inset 0 -3px 6px -2px #0f233337,
+    inset 0 -1px 2px white;
 }
-.pg:has(> .pg-dom):after {
-  background: radial-gradient(160px circle at var(--pg-x, 10%) var(--pg-y, 0%), #ffffff21, transparent);
-  box-shadow:
-    inset 1px 1px 2px -1px #fff,
-    inset -2px -1px 2px -1px #fffd;
+@supports (mask-composite: exclude) {
+  .pg[data-mode='liquid']:not(:has(> canvas)):after {
+    box-sizing: border-box;
+    padding: 1.5px;
+    background:
+      radial-gradient(95px 66px at var(--pg-x, 18%) var(--pg-y, 0%), white, transparent),
+      linear-gradient(145deg, #fff 5%, #fffd 19%, #fff1 42%, #fff2 62%, #fffe 91%);
+    mask:
+      linear-gradient(black 0 0) content-box,
+      linear-gradient(black 0 0);
+    mask-composite: exclude;
+    box-shadow: none;
+  }
 }
 .pg-range {
   background:
@@ -659,7 +678,7 @@ html:has(.pg-dialog[open]) {
     transition: none;
   }
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .pg-marker > canvas[data-ready],
   .pg-cap > canvas[data-ready] {
     display: none;
@@ -1090,6 +1109,7 @@ button.pg-list:focus-visible {
 @media (prefers-color-scheme: light) {
   .pg-dialog:is(.pg-panel-menu, .pg-panel-alert, .pg-panel-actions.pg-anchored) > .pg {
     --pg-tint: linear-gradient(145deg, #fffdfaaf, #fffaffb8);
+    --pg-solid: #f2f2f7;
     color: #11121a;
   }
   .pg-dialog:is(.pg-panel-alert, .pg-panel-actions.pg-anchored)
@@ -1164,8 +1184,8 @@ button.pg-list:focus-visible {
 }
 .pg-group:has(> canvas[data-ready]) > .pg-card-target > .pg-card {
   background: transparent;
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   box-shadow: none;
 }
 .pg-group:has(> canvas[data-ready]) > .pg-card-target > .pg-card::before,
@@ -1182,7 +1202,7 @@ button.pg-list:focus-visible {
 .pg-group:has(> canvas[data-ready]) > button > .pg-face:after {
   display: none;
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .pg-group > canvas[data-ready] {
     visibility: hidden;
   }
@@ -1284,8 +1304,8 @@ button.pg-list:focus-visible {
 }
 .pg-dialog[data-opaque] > .pg {
   background: var(--pg-paper);
-  backdrop-filter: none;
   -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 .pg-dialog[data-opaque] > .pg > canvas {
   display: none;
@@ -1361,7 +1381,7 @@ button.pg-list:focus-visible {
   .pg-btn:is([data-variant='plain'], [data-variant='glass']) {
   color: inherit;
 }
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
   .pg-dialog:is([data-expandable], [data-form]) > .pg,
   .pg-sheet-header[data-edge] {
     background: var(--pg-paper) !important;

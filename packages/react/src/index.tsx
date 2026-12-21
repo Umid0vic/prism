@@ -105,21 +105,32 @@ export function useInvalidateGlass() {
 function DomLens({ radius, config }: { radius: number; config: Optics }) {
   const id = 'pg' + useId().replace(/[^a-zA-Z0-9]/g, '')
   const ref = useRef<SVGSVGElement>(null)
-  const [map, setMap] = useState({ src: '', scale: 0 })
+  const [map, setMap] = useState<{ src: string; scale: number; width: number; height: number }>()
   useEffect(() => {
     const parent = ref.current?.parentElement
     if (!parent) return
     const media = matchMedia('(prefers-reduced-motion: reduce)')
-    const stop = track(parent.closest('button') ?? parent, (e) => {
-      if (!e || media.matches) {
-        parent.style.removeProperty('--pg-x')
-        parent.style.removeProperty('--pg-y')
-        return
-      }
+    const solid = matchMedia(
+      '(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)',
+    )
+    // A decorative, pointer-transparent surface can share the input of its control.
+    const host = parent.closest('[data-pg-host], button, a') ?? parent
+    const reset = () => {
+      parent.style.removeProperty('--pg-x')
+      parent.style.removeProperty('--pg-y')
+    }
+    const untrack = track(host, (e) => {
+      if (!e || media.matches || solid.matches) return reset()
       const box = parent.getBoundingClientRect()
       parent.style.setProperty('--pg-x', e.clientX - box.x + 'px')
       parent.style.setProperty('--pg-y', e.clientY - box.y + 'px')
     })
+    media.addEventListener('change', reset)
+    const stop = () => {
+      media.removeEventListener('change', reset)
+      untrack()
+      reset()
+    }
     // Avoid a CPU displacement map rebuild on each drag frame.
     if (parent.parentElement?.hasAttribute('data-expandable')) return stop
     // The headless Chromium shell does not always expose window.chrome.
@@ -130,7 +141,7 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
     )
       return stop
     const resize = new ResizeObserver(([entry]) => {
-      if (!entry) return
+      if (!entry || solid.matches) return
       const w = parent.clientWidth,
         h = parent.clientHeight
       if (!w || !h) return
@@ -170,35 +181,59 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
         const dy = 0.16 * ny + ((2 * y) / h) * (0.86 + 0.25 * nx * nx)
         pixels.data[i] = encode(shift * dx + (x * zoom) / (1 + zoom))
         pixels.data[i + 1] = encode(shift * dy + (y * zoom) / (1 + zoom))
+        // Blue carries the shoulder mask. A single uniform blur after
+        // refraction wipes out the compressed reflection near the rim.
+        pixels.data[i + 2] = 255 * Math.min(1, shoulder * shoulder * 2.8)
         pixels.data[i + 3] = 255
       }
       ctx.putImageData(pixels, 0, 0)
-      setMap({ src: c.toDataURL(), scale: range * 2 })
+      setMap({ src: c.toDataURL(), scale: range * 2, width: w, height: h })
     })
-    resize.observe(parent)
+    const update = () => {
+      if (solid.matches) {
+        resize.disconnect()
+        reset()
+        setMap(undefined)
+      } else resize.observe(parent)
+    }
+    solid.addEventListener('change', update)
+    update()
     return () => {
+      solid.removeEventListener('change', update)
       resize.disconnect()
       stop()
     }
   }, [radius, config.depth, config.magnification])
-  const distance = map.scale * config.refraction
-  const spread = config.dispersion * 9
+  const distance = (map?.scale ?? 0) * config.refraction
+  const spread = config.dispersion * 9 * config.refraction
+  const frost = config.blur * 0.5
   return (
     <>
       <svg width="0" height="0" aria-hidden ref={ref} style={{ position: 'absolute' }}>
-        {map.src && (
+        {map && (
           <filter id={id} x="0" y="0" width="100%" height="100%" colorInterpolationFilters="sRGB">
+            {/* Percentages can resolve against the zero-size SVG instead of the filtered element. */}
             <feImage
               href={map.src}
-              width="100%"
-              height="100%"
+              x={0}
+              y={0}
+              width={map.width}
+              height={map.height}
               preserveAspectRatio="none"
               result="vector"
             />
+            {frost > 0 && (
+              <feGaussianBlur
+                in="SourceGraphic"
+                stdDeviation={Math.min(1.25, frost * 0.24)}
+                edgeMode="duplicate"
+                result="polish"
+              />
+            )}
             {[distance + spread, distance, distance - spread].map((scale, i) => (
               <Fragment key={i}>
                 <feDisplacementMap
-                  in="SourceGraphic"
+                  in={frost ? 'polish' : 'SourceGraphic'}
                   in2="vector"
                   xChannelSelector="R"
                   yChannelSelector="G"
@@ -213,16 +248,24 @@ function DomLens({ radius, config }: { radius: number; config: Optics }) {
               </Fragment>
             ))}
             <feBlend in="band0" in2="band1" mode="screen" result="rg" />
-            <feBlend in="rg" in2="band2" mode="screen" />
+            <feBlend in="rg" in2="band2" mode="screen" result="glass" />
+            {frost > 0 && (
+              <>
+                <feGaussianBlur in="glass" stdDeviation={frost} edgeMode="duplicate" result="body" />
+                <feColorMatrix
+                  in="vector"
+                  values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 1 0 0"
+                  result="shoulder"
+                />
+                <feComposite in="glass" in2="shoulder" operator="in" result="rim" />
+                <feComposite in="rim" in2="body" operator="over" />
+              </>
+            )}
           </filter>
         )}
       </svg>
-      {map.src && (
-        <span
-          className="pg-dom"
-          aria-hidden
-          style={{ backdropFilter: `url(#${id}) blur(${config.blur * 0.5}px)` }}
-        />
+      {map && (
+        <span className="pg-dom" aria-hidden style={{ backdropFilter: `url(#${id}) saturate(1.25)` }} />
       )}
     </>
   )

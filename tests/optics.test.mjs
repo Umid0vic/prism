@@ -1,3 +1,4 @@
+import './android-optics.mjs'
 import { at, advance } from '../packages/native/dist/lens.js'
 import {
   bands,

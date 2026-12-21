@@ -107,6 +107,26 @@ npm run check
 
 Prism uses the [MIT license](LICENSE). See the [third-party notices](apps/web/public/THIRD_PARTY_NOTICES.txt) for fonts and icons.
 
+### Live backdrops in Prism 1.13
+
+For a web control over text or a list, omit `GlassScene`. Use `Glass` in its default liquid mode.
+Keep the parent transparent. Put the tint on `--pg-tint` and the opaque fallback color on `--pg-solid`.
+If the lens ignores pointer input, put `data-pg-host=""` on the control that receives the input.
+
+Chromium uses the measured size of each control for its displacement map.
+The center softens detail. The curved edge keeps more detail and separates the three color channels.
+Other browsers use backdrop blur where available. High contrast and reduced transparency select an opaque surface.
+
+On Expo, place `Glass` behind the labels. Use `finish` for the rim and shadow.
+Set `opacity` to control the tint. A value of 1 hides the backdrop.
+Use `GlassMorph` for a toolbar that changes size. The same material and blur options apply to both controls.
+
+- On supported iOS devices, `material="regular"` or `material="clear"` selects the Apple system effect.
+- On Android, pass a reference to a separate `BlurTargetView` as `blurTarget`. Keep the lens outside that view.
+- On Android 13 and later, rebuild the Expo app to include the Prism shader. It refracts only the blur layer.
+- Android 12 and builds without the shader keep Expo blur. Older Android versions and controls without a target use a tint.
+- The fallback blur defaults to 10 for clear glass and 18 for regular glass. Set `blur` to change it.
+
 ### Expo controls without Skia
 
 Import `Glass`, `TabBar`, and `SegmentedControl` from `@prism-glass/native/expo`. Install `expo-blur`, `expo-glass-effect`, and `react-native-svg` with `npx expo install`. For the main entry point, also install the Skia, Reanimated, Worklets, Gesture Handler, and slider peers listed in the native package.

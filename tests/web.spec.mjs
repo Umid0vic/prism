@@ -6,6 +6,7 @@ import {
   contactFrames,
   checkContact,
 } from './transmission.mjs'
+import { PNG } from 'pngjs'
 import { test, expect } from '@playwright/test'
 const click = (page, name) => page.getByRole('button', { name, exact: true }).click()
 const ready = (page) => page.locator('.widget canvas[data-ready]')
@@ -108,6 +109,33 @@ test('standalone DOM lens and button create local displacement filters', async (
   expect(await lens.evaluate((el) => getComputedStyle(el).backdropFilter)).toContain('url')
   await expect(page.getByRole('button', { name: 'Standalone' })).toBeVisible()
 })
+test('a live DOM lens displaces the background and respects system preferences', async ({ page }) => {
+  await page.goto('/fixture.html')
+  const glass = page.locator('.pg').first()
+  const layer = glass.locator('.pg-dom')
+  await expect(layer).toBeVisible()
+  await glass.hover({ position: { x: 40, y: 30 } })
+  await expect.poll(() => glass.evaluate((el) => el.style.getPropertyValue('--pg-x'))).toBe('40px')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(() => glass.evaluate((el) => el.style.getPropertyValue('--pg-x'))).toBe('')
+  const image = async () => PNG.sync.read(await glass.screenshot())
+  const bent = await image()
+  await layer.evaluate((el) => (el.style.backdropFilter = 'none'))
+  const flat = await image()
+  // The left shoulder crosses black and white stripes. Edge lighting stays on in both images.
+  const row = Math.floor(bent.height / 2) * bent.width
+  const delta = (x) => Math.abs(bent.data[4 * (row + x)] - flat.data[4 * (row + x)])
+  expect(
+    Array.from({ length: 32 }, (_, x) => delta(x + 2)).filter((d) => d > 60).length,
+  ).toBeGreaterThan(3)
+  // A missing vector field shifts the entire image. The center must stay put.
+  expect(delta(130)).toBeLessThan(12)
+  await page.emulateMedia({ contrast: 'more' })
+  await expect(layer).toHaveCount(0)
+  await expect(glass).toHaveCSS('backdrop-filter', 'none')
+  await page.emulateMedia({ contrast: 'no-preference' })
+  await expect(layer).toBeVisible()
+})
 test('the hero lens moves and springs home, the switch and selection have independent lenses', async ({
   page,
 }) => {
@@ -151,10 +179,10 @@ test('installation, keyboard search and generated native code match the chosen m
 }) => {
   await page.goto('/docs')
   const download = page.waitForEvent('download')
-  await page.getByText('prism-glass-react-1.12.0.tgz', { exact: true }).click()
+  await page.getByText('prism-glass-react-1.13.0.tgz', { exact: true }).click()
   const file = await download
   expect(await file.failure()).toBe(null)
-  expect(file.suggestedFilename()).toBe('prism-glass-react-1.12.0.tgz')
+  expect(file.suggestedFilename()).toBe('prism-glass-react-1.13.0.tgz')
   await page.keyboard.press('Control+k')
   await page.getByLabel('Search documentation').fill('segmented')
   await page.keyboard.press('Enter')
@@ -534,6 +562,20 @@ test('toolbar folds to its toggle and restores keyboard access', async ({ page }
   await expect.poll(async () => (await tools.boundingBox()).width).toBeGreaterThan(180)
   await tools.getByRole('button', { name: 'Zoom in' }).press('Space')
   await expect(tools.getByRole('button', { name: 'Reset zoom' })).toHaveText('75%')
+})
+
+test('light menus and sheets keep a light background with increased contrast', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light', contrast: 'more' })
+  await page.goto('/docs/menu')
+  await click(page, 'Sort by Date')
+  const menu = page.locator('.pg-panel-menu > .pg')
+  await expect(menu).toHaveCSS('background-color', 'rgb(242, 242, 247)')
+  await expect(menu).toHaveCSS('color', 'rgb(17, 18, 26)')
+  await page.goto('/docs/sheet')
+  await click(page, 'Open sheet')
+  const sheet = page.locator('.pg-dialog[data-expandable] > .pg')
+  await expect(sheet).toHaveCSS('background-color', 'rgb(242, 242, 247)')
+  await expect(sheet).toHaveCSS('color', 'rgb(17, 17, 17)')
 })
 
 test('menu opens over its source, supports keys and returns focus', async ({ page }) => {

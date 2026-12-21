@@ -1,5 +1,6 @@
 import type { RefObject } from 'react'
 import { Platform, StyleSheet, View } from 'react-native'
+import { Refraction } from './refraction'
 import { BlurView } from 'expo-blur'
 import { GlassView, isLiquidGlassAvailable, isGlassEffectAPIAvailable } from 'expo-glass-effect'
 import type { Material } from '@prism-glass/core'
@@ -26,6 +27,7 @@ export function PlatformGlass({
   reduced,
   target,
   blur,
+  refract = true,
 }: {
   mode: ReturnType<typeof glassMode>
   scheme: 'light' | 'dark'
@@ -34,6 +36,7 @@ export function PlatformGlass({
   reduced: boolean
   target?: RefObject<View | null>
   blur: number
+  refract?: boolean
 }) {
   if (mode === 'system')
     return (
@@ -47,7 +50,7 @@ export function PlatformGlass({
   if (mode !== 'blur') return null
   if (Platform.OS === 'android' && (!target || Number(Platform.Version) < 31))
     return <View style={[StyleSheet.absoluteFill, { backgroundColor: '#22263bdf' }]} />
-  return (
+  const background = (
     <BlurView
       tint={scheme}
       blurTarget={target}
@@ -55,5 +58,10 @@ export function PlatformGlass({
       intensity={Math.min(100, blur * 4)}
       style={StyleSheet.absoluteFill}
     />
+  )
+  return refract && Platform.OS === 'android' ? (
+    <Refraction radius={radius}>{background}</Refraction>
+  ) : (
+    background
   )
 }

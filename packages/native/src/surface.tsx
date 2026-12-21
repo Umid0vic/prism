@@ -329,6 +329,7 @@ function Surface({
         reduced={reduced}
         target={blurTarget ?? scene?.target}
         blur={config.blur}
+        refract={mode === 'liquid'}
       />
     )
   }
